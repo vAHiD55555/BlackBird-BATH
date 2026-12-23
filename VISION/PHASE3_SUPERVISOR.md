@@ -7,6 +7,7 @@
 - The supervisor service loads its signing key from `.env.supervisor`, separate from the broker's `.env`.
 - Each trader agent has a distinct bearer token. The supervisor checks the token against the proposal's agent ID using constant-time comparison.
 - Broker-observed policy rejections and completed executions are reported through a separate broker credential; completed execution is not interpreted as profitable performance.
+- Stable report IDs make supervisor outcome ingestion idempotent; `sync_pending_supervisor_outcomes()` retries pending reports without duplicate governance events.
 - Authenticated supervisor review rejections update the agent reliability state.
 - The persistent governance ledger reconstructs agent state and outcome history after restart.
 - First qualifying failure moves ACTIVE to PROBATION; two consecutive failures or three failures in ten decisions quarantine; critical violations quarantine immediately.
@@ -32,7 +33,7 @@
 - The current service is a deterministic approval gate, not a fully independent AI supervisor.
 
 ## Not implemented yet
-- Pending-report retry/reconciliation when the supervisor is unavailable.
+- Automatic scheduled retry/reconciliation when the supervisor is unavailable.
 - Full reconciliation for multi-currency accounts, margin/leverage, financing and pending report recovery.
 - A formal LIMITED-state transition and policy based on independently evaluated strategy evidence.
 - Model-assisted review with bounded, auditable outputs.
@@ -42,7 +43,7 @@
 The latest CI run is recorded in [CI_STATUS.md](CI_STATUS.md). Tests cover signed approvals, proposal fingerprinting, expiry, replay prevention, agent authentication, symbol allowlist, stale proposals, loopback/TLS constraints and broker-to-supervisor integration.
 
 ## Next steps
-1. Add automatic retry/reconciliation for broker outcome reports retained as pending events.
+1. Add a scheduled caller for the existing idempotent pending-outcome sync method.
 2. Extend account-level review to cross-currency conversion, margin/leverage, financing and multi-account exposure.
 3. Add a formal LIMITED-state transition and policy based on independently evaluated strategy evidence.
 4. Add model-assisted review only after deterministic governance is complete; model output must never sign or bypass policy.
