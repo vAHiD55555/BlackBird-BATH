@@ -222,6 +222,8 @@ class BacktestEngine:
 
     def run(self, series: CandleSeries, strategy: Strategy) -> BacktestResult:
         self.config.validate()
+        if series.price_type != "mid":
+            raise ValueError("backtest requires explicitly identified mid-price candles")
         bars = series.candles
         if len(bars) < 2:
             raise ValueError("backtest requires at least two closed candles")
