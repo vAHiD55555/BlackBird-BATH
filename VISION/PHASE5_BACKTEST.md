@@ -11,6 +11,7 @@
 - Time exits and deterministic end-of-data liquidation.
 - Equity curve, net/gross PnL, costs, win rate, profit factor and maximum drawdown.
 - Walk-forward fold planner supports a purge gap between training and test windows.
+- Backtests can load an immutable content-addressed dataset ID from the SQLite history store, making repeated runs use the same normalized candle snapshot.
 - SMA crossover exists only as a transparent research baseline; it is not approved for paper deployment and makes no profitability claim.
 
 ## No-lookahead boundary
