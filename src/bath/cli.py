@@ -3,8 +3,10 @@ import json
 import sqlite3
 from pathlib import Path
 
-from .config import Settings
-from .marketdata import BiQuoteProvider, MarketDataError
+from .config import Settings, load_dotenv
+from .marketdata import (
+    BiQuoteProvider, DataQualityGate, MarketDataError, TwelveDataMidProvider,
+)
 
 
 def health(settings: Settings) -> dict:
@@ -19,7 +21,7 @@ def health(settings: Settings) -> dict:
         "environment": settings.environment,
         "database": settings.db_path,
         "live_execution": False,
-        "market_data": "biquote_adapter_candidate_not_live_verified",
+        "market_data": "biquote_candidate_twelvedata_optional_crosscheck",
     }
 
 
@@ -36,20 +38,44 @@ def marketdata_check(symbol: str) -> dict:
     }
 
 
+def marketdata_verify(symbol: str, pip_size: str) -> dict:
+    load_dotenv()
+    primary = BiQuoteProvider().get_snapshot(symbol)
+    secondary = TwelveDataMidProvider.from_env().get_mid(symbol)
+    report = DataQualityGate().compare(primary, secondary, pip_size=pip_size)
+    return {
+        "status": "verified",
+        "symbol": report.symbol,
+        "primary_mid": str(report.primary_mid),
+        "secondary_mid": str(report.secondary_mid),
+        "divergence_pips": str(report.divergence_pips),
+        "timestamp_skew_seconds": report.timestamp_skew_seconds,
+        "live_execution": False,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(prog="bath")
-    parser.add_argument("command", choices=["health", "marketdata-check"])
+    parser.add_argument(
+        "command", choices=["health", "marketdata-check", "marketdata-verify"]
+    )
     parser.add_argument("symbol", nargs="?")
+    parser.add_argument("pip_size", nargs="?")
     args = parser.parse_args()
     if args.command == "health":
         settings = Settings.from_env()
         print(json.dumps(health(settings), indent=2))
         return
     if not args.symbol:
-        parser.error("marketdata-check requires a Forex symbol, e.g. EURUSD")
+        parser.error(f"{args.command} requires a Forex symbol, e.g. EURUSD")
     try:
-        result = marketdata_check(args.symbol)
-    except MarketDataError as exc:
+        if args.command == "marketdata-check":
+            result = marketdata_check(args.symbol)
+        else:
+            if not args.pip_size:
+                parser.error("marketdata-verify requires pip_size, e.g. 0.0001 for EURUSD")
+            result = marketdata_verify(args.symbol, args.pip_size)
+    except (MarketDataError, ValueError) as exc:
         print(json.dumps({
             "status": "unavailable",
             "symbol": args.symbol.upper(),
