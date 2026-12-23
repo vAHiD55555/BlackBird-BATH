@@ -167,3 +167,12 @@ def test_paper_fill_rejects_non_positive_stop_and_prices():
             position_side=Side.BUY, entry_price="0", exit_price="1.1010",
             lots="0.10", instrument=instrument(),
         )
+
+
+def test_fill_timestamp_uses_execution_clock_not_quote_timestamp():
+    quote_time = NOW - timedelta(seconds=3)
+    fill = PaperExecutionModel().entry_fill(
+        snapshot=snapshot(timestamp=quote_time), instrument=instrument(),
+        side=Side.BUY, now=NOW,
+    )
+    assert fill.timestamp == NOW
