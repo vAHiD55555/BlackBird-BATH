@@ -1,19 +1,15 @@
 # CI status
 
-## Latest verified run
-- GitHub Actions run 175.
-- Python 3.10: PASS — 84 tests passed.
-- Python 3.12: PASS — 84 tests passed.
-- Validated commit: b501d9b65b01c29ece026fb8980772268331e885.
-- Includes dual-source Forex policy checks, hash-chained ledger and deterministic paper fill model.
+## Previous verified snapshot
+- GitHub Actions run 190: Python 3.10 — 93 passed; Python 3.12 — 93 passed.
+- That run predates the broker read-only state views, fuller audit payloads, and latest additional safety tests.
 
-## Regressions found and corrected
-- Generic Forex policy fails closed without contract/account metadata.
-- Forex policy requires a fresh, distinct secondary market-data source.
-- CI caught malformed escaped newlines in provider protocol, policy tests and related files; corrected before the green run.
-- Stop-loss liability conversion uses adverse pricing: direct quote/account uses ask; inverse account/quote uses reciprocal bid.
-- Ledger tests cover migration, immutable triggers, tamper detection and append lockout.
-- Paper fill tests cover bid/ask execution, slippage, gap-through stops and signed PnL conversion.
+## Current state
+The current branch includes:
+- Read-only public balance/position/used-proposal views.
+- Audited rejected proposals, including missing secondary data.
+- Complete quote, conversion and policy context in paper events.
+- Strict positive-price checks in the paper fill model.
+- Stateful position/account replay and stop monitoring.
 
-## Scope of verification
-The 84 tests cover deterministic calculations, policy boundaries, provider parsing, stale/future/closed data rejection, independent-source divergence, simulated HTTP responses, .env loading, ledger integrity, read-only CLI output and paper fill calculations. They do not prove live provider availability, data quality, network reachability from Iran, or stateful paper-broker execution quality.
+A fresh Python 3.10/3.12 CI matrix is required. Do not treat run 190 as validation of the current branch head.
