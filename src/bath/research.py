@@ -397,7 +397,7 @@ class WalkForwardFold:
 
 def walk_forward_folds(total_bars: int, *, train_bars: int, test_bars: int,
                        purge_bars: int, step_bars: int | None = None) -> tuple[WalkForwardFold, ...]:
-    if total_bars < 1 or train_bars < 1 or test_bars < 1 or purge_bars < 0:
+    if total_bars < 1 or train_bars < 1 or test_bars < 2 or purge_bars < 0:
         raise ValueError("walk-forward sizes are invalid")
     step = step_bars if step_bars is not None else test_bars
     if step < 1:
@@ -469,6 +469,8 @@ class WalkForwardEvaluator:
                  strategy_factory: Callable[[CandleSeries], Strategy], *,
                  train_bars: int, test_bars: int, purge_bars: int,
                  step_bars: int | None = None) -> WalkForwardReport:
+        if series.price_type != "mid":
+            raise ValueError("walk-forward evaluation requires mid-price candles")
         folds = walk_forward_folds(
             len(series.candles), train_bars=train_bars,
             test_bars=test_bars, purge_bars=purge_bars,
