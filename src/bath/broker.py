@@ -98,6 +98,7 @@ class PaperBroker:
         self._day_start_equity = self._balance
         self._day_key = datetime.now(timezone.utc).date().isoformat()
         self._last_metrics: PaperAccountMetrics | None = None
+        self._trading_halted = False
         self._load_or_initialize()
 
     @staticmethod
@@ -173,6 +174,8 @@ class PaperBroker:
                 self._positions.pop(data["position_id"], None)
                 self._used_proposal_ids.add(data["proposal_id"])
                 self._balance = Decimal(data["balance_after"])
+            elif event["event_type"] == "paper.trading_halted":
+                self._trading_halted = True
             elif event["event_type"] == "paper.account_marked":
                 self._balance = Decimal(data["balance"])
                 self._high_watermark = Decimal(data["high_watermark"])
@@ -223,9 +226,6 @@ class PaperBroker:
             self._balance, equity, Decimal("0"), Decimal("0"), Decimal("0"),
             daily_loss, drawdown, high_watermark, day_start, now,
         )
-        self._high_watermark = high_watermark
-        self._day_start_equity = day_start
-        self._day_key = day_key
         self.ledger.append("paper.account_marked", {
             "balance": str(self._balance),
             "equity": str(equity),
@@ -240,6 +240,15 @@ class PaperBroker:
             "timestamp": now.isoformat(),
             "marks": [],
         })
+        if (daily_loss >= Decimal(str(self.settings.daily_loss_limit))
+                or drawdown >= Decimal(str(self.settings.max_drawdown))):
+            self._trip_halt(
+                "daily_loss_limit" if daily_loss >= Decimal(str(self.settings.daily_loss_limit))
+                else "max_drawdown", metrics, now
+            )
+        self._high_watermark = high_watermark
+        self._day_start_equity = day_start
+        self._day_key = day_key
         return metrics
 
     @property
@@ -267,6 +276,24 @@ class PaperBroker:
         return self._day_key
 
     @property
+    def trading_halted(self) -> bool:
+        return self._trading_halted
+
+    def _trip_halt(self, reason: str, metrics: PaperAccountMetrics,
+                   now: datetime) -> None:
+        if self._trading_halted:
+            return
+        self.ledger.append("paper.trading_halted", {
+            "reason": reason,
+            "timestamp": now.isoformat(),
+            "equity": str(metrics.equity),
+            "daily_loss_fraction": str(metrics.daily_loss_fraction),
+            "drawdown_fraction": str(metrics.drawdown_fraction),
+            "action": "block_new_entries; existing_positions_remain_under_stop_monitoring",
+        })
+        self._trading_halted = True
+
+    @property
     def open_risk_amount(self) -> Decimal:
         return sum((p.risk_amount for p in self._positions.values()), Decimal("0"))
 
@@ -276,6 +303,13 @@ class PaperBroker:
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             raise PaperExecutionRejected("broker clock must be timezone-aware")
+        if self._trading_halted:
+            self.ledger.append("paper.proposal_rejected", {
+                "proposal_id": proposal.proposal_id,
+                "reason": "paper_circuit_breaker_latched",
+                "timestamp": current.isoformat(),
+            })
+            raise PaperExecutionRejected("paper circuit breaker is latched")
         if proposal.proposal_id in self._used_proposal_ids:
             self.ledger.append("paper.proposal_rejected", {
                 "proposal_id": proposal.proposal_id,
@@ -591,6 +625,12 @@ class PaperBroker:
             "timestamp": current.isoformat(),
             "marks": marks,
         })
+        if (daily_loss >= Decimal(str(self.settings.daily_loss_limit))
+                or drawdown >= Decimal(str(self.settings.max_drawdown))):
+            self._trip_halt(
+                "daily_loss_limit" if daily_loss >= Decimal(str(self.settings.daily_loss_limit))
+                else "max_drawdown", metrics, current
+            )
         self._high_watermark = high_watermark
         self._day_start_equity = day_start
         self._day_key = day_key
