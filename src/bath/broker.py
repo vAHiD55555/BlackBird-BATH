@@ -82,11 +82,11 @@ class PaperBroker:
         self.execution = PaperExecutionModel(
             max_quote_age_seconds=max_quote_age_seconds
         )
-        self.balance = Decimal(str(settings.initial_equity))
-        self.positions: dict[str, PaperPosition] = {}
-        self.used_proposal_ids: set[str] = set()
-        self.high_watermark = self.balance
-        self.day_start_equity = self.balance
+        self._balance = Decimal(str(settings.initial_equity))
+        self._positions: dict[str, PaperPosition] = {}
+        self._used_proposal_ids: set[str] = set()
+        self.high_watermark = self._balance
+        self.day_start_equity = self._balance
         self.day_key = datetime.now(timezone.utc).date().isoformat()
         self._last_metrics: PaperAccountMetrics | None = None
         self._load_or_initialize()
@@ -157,35 +157,35 @@ class PaperBroker:
                     risk_amount=Decimal(data["risk_amount"]),
                     source=data["source"],
                 )
-                self.positions[position.position_id] = position
-                self.used_proposal_ids.add(position.proposal_id)
-                self.balance = Decimal(data["balance_after"])
+                self._positions[position.position_id] = position
+                self._used_proposal_ids.add(position.proposal_id)
+                self._balance = Decimal(data["balance_after"])
             elif event["event_type"] == "paper.position_closed":
-                self.positions.pop(data["position_id"], None)
-                self.used_proposal_ids.add(data["proposal_id"])
-                self.balance = Decimal(data["balance_after"])
+                self._positions.pop(data["position_id"], None)
+                self._used_proposal_ids.add(data["proposal_id"])
+                self._balance = Decimal(data["balance_after"])
             elif event["event_type"] == "paper.account_marked":
-                self.balance = Decimal(data["balance"])
+                self._balance = Decimal(data["balance"])
                 self.high_watermark = Decimal(data["high_watermark"])
                 self.day_start_equity = Decimal(data["day_start_equity"])
                 self.day_key = data["day_key"]
 
     def _metrics_without_positions(self, now: datetime) -> PaperAccountMetrics:
-        equity = self.balance
+        equity = self._balance
         day_key = now.date().isoformat()
         day_start = equity if day_key != self.day_key else self.day_start_equity
         high_watermark = max(self.high_watermark, equity)
         daily_loss = max(Decimal("0"), (day_start - equity) / day_start)
         drawdown = max(Decimal("0"), (high_watermark - equity) / high_watermark)
         metrics = PaperAccountMetrics(
-            self.balance, equity, Decimal("0"), Decimal("0"), Decimal("0"),
+            self._balance, equity, Decimal("0"), Decimal("0"), Decimal("0"),
             daily_loss, drawdown, high_watermark, day_start, now,
         )
         self.high_watermark = high_watermark
         self.day_start_equity = day_start
         self.day_key = day_key
         self.ledger.append("paper.account_marked", {
-            "balance": str(self.balance),
+            "balance": str(self._balance),
             "equity": str(equity),
             "unrealized_pnl": "0",
             "open_risk_amount": "0",
@@ -201,8 +201,20 @@ class PaperBroker:
         return metrics
 
     @property
+    def balance(self) -> Decimal:
+        return self._balance
+
+    @property
+    def positions(self) -> dict[str, PaperPosition]:
+        return dict(self._positions)
+
+    @property
+    def used_proposal_ids(self) -> frozenset[str]:
+        return frozenset(self._used_proposal_ids)
+
+    @property
     def open_risk_amount(self) -> Decimal:
-        return sum((p.risk_amount for p in self.positions.values()), Decimal("0"))
+        return sum((p.risk_amount for p in self._positions.values()), Decimal("0"))
 
     def open_position(self, *, proposal: TradeProposal, snapshot: MarketSnapshot,
                       instrument: InstrumentSpec,
@@ -210,7 +222,7 @@ class PaperBroker:
                       conversion: ConversionRate | None = None,
                       supervisor_available: bool = True,
                       now: datetime | None = None) -> PaperPosition:
-        if proposal.proposal_id in self.used_proposal_ids:
+        if proposal.proposal_id in self._used_proposal_ids:
             self.ledger.append("paper.proposal_rejected", {
                 "proposal_id": proposal.proposal_id,
                 "reason": "proposal_id already consumed",
@@ -220,7 +232,7 @@ class PaperBroker:
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             raise PaperExecutionRejected("broker clock must be timezone-aware")
-        if self.positions:
+        if self._positions:
             metrics = self._last_metrics
             if metrics is None:
                 raise PaperExecutionRejected("mark_to_market required before another entry")
@@ -265,7 +277,7 @@ class PaperBroker:
         entry_commission = self.execution.commission_per_fill(
             lots=lots, commission_per_lot_round_turn_account=self.commission
         )
-        balance_after = self.balance - entry_commission
+        balance_after = self._balance - entry_commission
         position = PaperPosition(
             str(uuid4()), proposal.proposal_id, instrument, proposal.side, lots,
             fill.price, Decimal(str(proposal.stop_loss)), fill.timestamp,
@@ -295,9 +307,9 @@ class PaperBroker:
             "instrument": self._instrument_payload(instrument),
             "balance_after": str(balance_after),
         })
-        self.positions[position.position_id] = position
-        self.used_proposal_ids.add(position.proposal_id)
-        self.balance = balance_after
+        self._positions[position.position_id] = position
+        self._used_proposal_ids.add(position.proposal_id)
+        self._balance = balance_after
         self._last_metrics = None
         return position
 
@@ -305,7 +317,7 @@ class PaperBroker:
                        conversion: ConversionRate | None = None,
                        stop_triggered: bool = False,
                        now: datetime | None = None) -> PaperCloseResult:
-        position = self.positions.get(position_id)
+        position = self._positions.get(position_id)
         if position is None:
             raise PaperExecutionRejected("position not found")
         current = now or datetime.now(timezone.utc)
@@ -333,7 +345,7 @@ class PaperBroker:
         exit_commission = self.execution.commission_per_fill(
             lots=position.lots, commission_per_lot_round_turn_account=self.commission
         )
-        balance_after = self.balance + pnl_account - exit_commission
+        balance_after = self._balance + pnl_account - exit_commission
         net_trade_pnl = pnl_account - position.entry_commission - exit_commission
         self.ledger.append("paper.position_closed", {
             "position_id": position.position_id,
@@ -354,8 +366,8 @@ class PaperBroker:
             "net_trade_pnl": str(net_trade_pnl),
             "balance_after": str(balance_after),
         })
-        del self.positions[position_id]
-        self.balance = balance_after
+        del self._positions[position_id]
+        self._balance = balance_after
         self._last_metrics = None
         return PaperCloseResult(
             position_id, fill, pnl_quote, pnl_account,
@@ -368,7 +380,7 @@ class PaperBroker:
                     now: datetime | None = None) -> list[PaperCloseResult]:
         results = []
         conversions = conversions or {}
-        for position in list(self.positions.values()):
+        for position in list(self._positions.values()):
             snapshot = quotes.get(position.instrument.symbol)
             if snapshot is None:
                 raise PaperExecutionRejected(
@@ -402,7 +414,7 @@ class PaperBroker:
         unrealized = Decimal("0")
         risk_amount = Decimal("0")
         marks = []
-        for position in self.positions.values():
+        for position in self._positions.values():
             snapshot = quotes.get(position.instrument.symbol)
             if snapshot is None:
                 raise PaperExecutionRejected(
@@ -444,7 +456,7 @@ class PaperBroker:
                 "unrealized_net": str(pnl_account - exit_commission),
             })
 
-        equity = self.balance + unrealized
+        equity = self._balance + unrealized
         if equity <= 0:
             raise PaperExecutionRejected("non-positive account equity")
         day_key = current.date().isoformat()
@@ -456,12 +468,12 @@ class PaperBroker:
         drawdown = max(Decimal("0"), (high_watermark - equity) / high_watermark)
         open_risk_fraction = risk_amount / equity
         metrics = PaperAccountMetrics(
-            self.balance, equity, unrealized, risk_amount,
+            self._balance, equity, unrealized, risk_amount,
             open_risk_fraction, daily_loss, drawdown,
             high_watermark, day_start, current,
         )
         self.ledger.append("paper.account_marked", {
-            "balance": str(self.balance),
+            "balance": str(self._balance),
             "equity": str(equity),
             "unrealized_pnl": str(unrealized),
             "open_risk_amount": str(risk_amount),
