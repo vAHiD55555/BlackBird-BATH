@@ -61,13 +61,14 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - Separate loopback supervisor process: broker has no signing key; per-agent bearer token authenticates review requests.
 - Deterministic supervisor gate checks agent identity, symbol allowlist and proposal freshness; approvals are signed by the supervisor process.
 - Persistent agent governance ledger with ACTIVE/PROBATION/QUARANTINED/DISABLED transitions and reviewed recovery; probation reduces approved size.
+- Independent supervisor account-risk preflight against the broker ledger, including fresh open-position marks, per-trade/aggregate risk, daily loss, drawdown and circuit-breaker state.
 - Read-only market-data check and verification CLI commands.
 
 ## Not implemented yet
 - Live provider reachability/quality validation from the intended Android/Termux or hosting environment.
 - Historical candle ingestion and tested Forex strategies.
 - Margin, leverage, financing/swap, rollover, partial fills and liquidity impact.
-- Pending-report retry/reconciliation, LIMITED-state operations and full supervisor account-state reconciliation.
+- Pending-report retry/reconciliation, LIMITED-state operations, cross-currency account risk, margin/leverage and financing models.
 - Autonomous scheduling, model gateway and dashboard.
 - Live execution is excluded from v1.
 
