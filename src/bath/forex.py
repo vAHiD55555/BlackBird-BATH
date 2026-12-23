@@ -213,3 +213,31 @@ class ForexRiskCalculator:
             conversion_rate=factor, risk_account_currency=total_account,
             account_currency=account.currency.upper(),
         )
+
+
+def convert_quote_amount(amount: Number, *, instrument: InstrumentSpec,
+                         account: AccountSpec, conversion: ConversionRate | None,
+                         max_age_seconds: int = 60,
+                         now: datetime | None = None) -> Decimal:
+    """Convert signed quote-currency PnL using the adverse side for each sign."""
+    value = dec(amount, "quote_amount")
+    instrument.validate()
+    account.validate()
+    quote = instrument.quote_currency.upper()
+    target = account.currency.upper()
+    if quote == target:
+        return value
+    if conversion is None:
+        raise ValueError("explicit quote-to-account conversion is required")
+    conversion.validate(max_age_seconds, now)
+    source = conversion.from_currency.upper()
+    destination = conversion.to_currency.upper()
+    bid = dec(conversion.bid, "conversion bid")
+    ask = dec(conversion.ask, "conversion ask")
+    if source == quote and destination == target:
+        factor = bid if value >= 0 else ask
+    elif source == target and destination == quote:
+        factor = (Decimal("1") / ask) if value >= 0 else (Decimal("1") / bid)
+    else:
+        raise ValueError("conversion rate does not connect quote and account currencies")
+    return value * factor
