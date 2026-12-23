@@ -347,8 +347,9 @@ class PaperBroker:
 
 
     def _report_supervisor_outcome(self, agent_id: str, *, success: bool,
-                                   critical: bool = False, reason: str) -> None:
-        report_id = str(uuid4())
+                                   critical: bool = False, reason: str,
+                                   report_id: str | None = None) -> None:
+        report_id = report_id or str(uuid4())
         try:
             verifier = self.supervisor_authority or self._authority()
         except (SupervisorApprovalError, ValueError) as exc:
