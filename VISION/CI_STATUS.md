@@ -1,15 +1,18 @@
 # CI status
 
-## Run 12
-The first post-hardening CI attempt exposed test/source mismatches:
-- The generic policy test still expected the obsolete approval path.
-- The Forex policy integration method and complete instrument metadata were not consistently present in the exact tested snapshot.
+## Latest verified run
+- Workflow run: 20
+- Run ID: 51373232784
+- Python 3.10: PASS — 33 tests passed.
+- Python 3.12: PASS — 33 tests passed.
+- The run checked the latest branch head recorded by PR #1: 734f08f15bed5ef57e8bb2ac87b4f6235d69f4b7.
 
-These were corrected on branch gpt-6:
+## Earlier regression and correction
+An earlier run exposed stale test expectations and an incomplete tested policy snapshot. The following corrections were committed before the successful run:
 - Restored the complete Forex-specific policy method.
 - Kept the generic method fail-closed without contract metadata.
-- Updated the generic policy assertions.
-- Updated every Forex policy test to provide explicit contract metadata.
+- Corrected the generic policy assertions.
+- Updated every Forex policy test to supply explicit instrument metadata.
 
-## Required verification
-A fresh CI run must pass on both Python 3.10 and 3.12 before this work is considered validated. A previous 31-test run passed before the stricter metadata/tick-size changes; it does not validate the current code.
+## Remaining verification
+The automated suite verifies the implemented calculation and policy boundaries. It does not validate any live market provider, paper-broker fills, margin, financing/swap, gaps, or execution quality. Those components are not implemented yet.
