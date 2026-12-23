@@ -16,7 +16,7 @@ def test_forex_policy_uses_contract_aware_risk_and_blocks_over_limit():
         proposal, quote, InstrumentSpec("EURUSD", "EUR", "USD", Decimal("100000"), Decimal("0.0001"), Decimal("0.00001"), Decimal("0.01"), Decimal("0.01")),
         AccountSpec("USD"), equity=10_000,
         slippage_pips_per_side="0.5",
-        commission_per_lot_round_turn="7",
+        commission_per_lot_round_turn_account="7",
     )
     assert decision.approved
     assert decision.estimated_risk_amount > 0
