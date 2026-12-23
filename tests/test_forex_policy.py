@@ -59,3 +59,34 @@ def test_forex_policy_rejects_non_finite_equity():
     )
     assert not decision.approved
     assert decision.reason == "invalid_non_finite_account_metric"
+
+def test_forex_policy_blocks_per_trade_risk_cap():
+    now = datetime.now(timezone.utc)
+    quote = MarketSnapshot("EURUSD", 1.0999, 1.1001, now, "test-feed")
+    proposal = TradeProposal("p5", "trader-a", "EURUSD", Side.BUY,
+                             1.1001, 1.0990, 1.0, now)
+    decision = PolicyEngine(Settings()).evaluate_forex(
+        proposal, quote,
+        InstrumentSpec("EURUSD", "EUR", "USD", Decimal("100000"),
+                       Decimal("0.0001"), Decimal("0.00001"),
+                       Decimal("0.01"), Decimal("0.01")),
+        AccountSpec("USD"), equity=10_000,
+    )
+    assert not decision.approved
+    assert decision.reason == "per_trade_risk_exceeded"
+
+
+def test_forex_policy_blocks_aggregate_open_risk_cap():
+    now = datetime.now(timezone.utc)
+    quote = MarketSnapshot("EURUSD", 1.0999, 1.1001, now, "test-feed")
+    proposal = TradeProposal("p6", "trader-a", "EURUSD", Side.BUY,
+                             1.1001, 1.0990, 0.10, now)
+    decision = PolicyEngine(Settings()).evaluate_forex(
+        proposal, quote,
+        InstrumentSpec("EURUSD", "EUR", "USD", Decimal("100000"),
+                       Decimal("0.0001"), Decimal("0.00001"),
+                       Decimal("0.01"), Decimal("0.01")),
+        AccountSpec("USD"), equity=10_000, current_open_risk=0.009,
+    )
+    assert not decision.approved
+    assert decision.reason == "aggregate_open_risk_exceeded"
