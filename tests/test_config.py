@@ -22,3 +22,18 @@ def test_non_finite_equity_rejected(value):
 def test_non_finite_risk_limit_rejected(value):
     with pytest.raises(ValueError):
         Settings(risk_per_trade=value).validate()
+
+
+def test_load_dotenv_reads_values_without_overriding_process_env(tmp_path, monkeypatch):
+    from bath.config import load_dotenv
+    monkeypatch.delenv("BATH_TEST_DOTENV", raising=False)
+    monkeypatch.setenv("BATH_EXISTING", "process-value")
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# comment\nBATH_TEST_DOTENV='file-value'\nBATH_EXISTING=file-value\n",
+        encoding="utf-8",
+    )
+    load_dotenv(str(env_file))
+    import os
+    assert os.environ["BATH_TEST_DOTENV"] == "file-value"
+    assert os.environ["BATH_EXISTING"] == "process-value"
