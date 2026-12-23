@@ -48,7 +48,9 @@ Validate an offline historical CSV dataset (timestamp,open,high,low,close; optio
 bath history-check EURUSD --csv ./EURUSD_H1.csv --timeframe H1 --price-type mid
 bath backtest EURUSD --csv ./EURUSD_H1_mid.csv --timeframe H1 --price-type mid
 # Or aggregate Dukascopy bid/ask ticks into mid bars with observed per-bar spread:
-bath backtest EURUSD --ticks ./download/eurusd-tick.csv --timeframe H1 --pip-size 0.0001
+bath history-import EURUSD --ticks ./download/eurusd-tick.csv --timeframe H1 --store data/history.sqlite3
+# The command prints a content-addressed dataset ID; reuse it exactly:
+bath backtest EURUSD --dataset-id <DATASET_ID> --store data/history.sqlite3 --fast 5 --slow 20
 ```
 
 If editable installation is inconvenient:
