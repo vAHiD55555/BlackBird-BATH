@@ -28,6 +28,7 @@ class Candle:
     close: Decimal
     volume: Decimal | None = None
     source: str = "csv"
+    spread_pips: Decimal | None = None
 
     @property
     def close_time(self) -> datetime:
@@ -51,6 +52,10 @@ class Candle:
             not self.volume.is_finite() or self.volume < 0
         ):
             raise ValueError("candle volume must be finite and non-negative")
+        if self.spread_pips is not None and (
+            not self.spread_pips.is_finite() or self.spread_pips < 0
+        ):
+            raise ValueError("candle spread must be finite and non-negative")
 
 
 @dataclass(frozen=True)
@@ -175,3 +180,50 @@ class CsvCandleProvider:
             normalized_symbol, normalized_timeframe, tuple(candles), source,
             normalized_price_type,
         )
+
+
+def merge_bid_ask_series(bid: CandleSeries, ask: CandleSeries, *,
+                         pip_size: str = "0.0001") -> CandleSeries:
+    """Create mid OHLC candles and per-bar spread from matched bid/ask series."""
+    try:
+        pip = Decimal(str(pip_size))
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise ValueError("pip_size must be a decimal") from exc
+    if not pip.is_finite() or pip <= 0:
+        raise ValueError("pip_size must be finite and positive")
+    if bid.price_type != "bid" or ask.price_type != "ask":
+        raise ValueError("merge requires one bid series and one ask series")
+    if bid.symbol != ask.symbol or bid.timeframe != ask.timeframe:
+        raise ValueError("bid/ask instrument or timeframe mismatch")
+    if len(bid.candles) != len(ask.candles):
+        raise ValueError("bid/ask candle counts do not match")
+
+    merged = []
+    for bid_bar, ask_bar in zip(bid.candles, ask.candles):
+        if bid_bar.open_time != ask_bar.open_time:
+            raise ValueError("bid/ask timestamps do not match")
+        differences = (
+            ask_bar.open - bid_bar.open,
+            ask_bar.high - bid_bar.high,
+            ask_bar.low - bid_bar.low,
+            ask_bar.close - bid_bar.close,
+        )
+        if any(value < 0 for value in differences):
+            raise ValueError("ask OHLC cannot be below bid OHLC")
+        spread_pips = sum(differences, Decimal("0")) / Decimal("4") / pip
+        merged.append(Candle(
+            symbol=bid.symbol,
+            timeframe=bid.timeframe,
+            open_time=bid_bar.open_time,
+            open=(bid_bar.open + ask_bar.open) / Decimal("2"),
+            high=(bid_bar.high + ask_bar.high) / Decimal("2"),
+            low=(bid_bar.low + ask_bar.low) / Decimal("2"),
+            close=(bid_bar.close + ask_bar.close) / Decimal("2"),
+            volume=None,
+            source=f"merged:{bid.source}+{ask.source}",
+            spread_pips=spread_pips,
+        ))
+    return CandleSeries(
+        bid.symbol, bid.timeframe, tuple(merged),
+        f"merged:{bid.source}+{ask.source}", price_type="mid",
+    )
