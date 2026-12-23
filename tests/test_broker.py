@@ -186,3 +186,15 @@ def test_non_integral_or_non_positive_equity_is_rejected_by_metrics(tmp_path):
     instance._balance = Decimal("-1")
     with pytest.raises(PaperExecutionRejected, match="non-positive"):
         instance.mark_to_market(quotes={}, now=NOW)
+
+def test_broker_public_state_views_are_read_only(tmp_path):
+    instance = broker(tmp_path)
+    position = instance.open_position(
+        proposal=proposal(), snapshot=quote(), instrument=instrument(),
+        secondary_mid=secondary(), now=NOW,
+    )
+    exposed = instance.positions
+    exposed.clear()
+    assert position.position_id in instance.positions
+    with pytest.raises(AttributeError):
+        instance.balance = Decimal("1")
