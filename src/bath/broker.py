@@ -2,10 +2,11 @@
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal
+import os
 from typing import Mapping
 from uuid import uuid4
 
-from .config import Settings
+from .config import Settings, load_dotenv
 from .forex import AccountSpec, ConversionRate, InstrumentSpec
 from .ledger import EventLedger
 from .authority import (
@@ -72,8 +73,8 @@ class PaperBroker:
 
     def __init__(self, *, ledger: EventLedger, settings: Settings,
                  account: AccountSpec,
-                 commission_per_lot_round_turn_account: str = "0",
-                 slippage_pips_per_side: str = "0",
+                 commission_per_lot_round_turn_account: str | None = None,
+                 slippage_pips_per_side: str | None = None,
                  max_quote_age_seconds: int = 10,
                  primary_provider: MarketDataProvider | None = None,
                  secondary_provider: MarketMidProvider | None = None,
@@ -83,8 +84,20 @@ class PaperBroker:
         self.ledger = ledger
         self.settings = settings
         self.account = account
-        self.commission = Decimal(str(commission_per_lot_round_turn_account))
-        self.slippage = Decimal(str(slippage_pips_per_side))
+        if commission_per_lot_round_turn_account is None or slippage_pips_per_side is None:
+            load_dotenv()
+        commission_value = (
+            commission_per_lot_round_turn_account
+            if commission_per_lot_round_turn_account is not None
+            else os.getenv("BATH_PAPER_COMMISSION_PER_LOT_ROUND_TURN", "7")
+        )
+        slippage_value = (
+            slippage_pips_per_side
+            if slippage_pips_per_side is not None
+            else os.getenv("BATH_PAPER_SLIPPAGE_PIPS_PER_SIDE", "0.5")
+        )
+        self.commission = Decimal(str(commission_value))
+        self.slippage = Decimal(str(slippage_value))
         if not self.commission.is_finite() or self.commission < 0:
             raise ValueError("commission must be finite and non-negative")
         if not self.slippage.is_finite() or self.slippage < 0:
