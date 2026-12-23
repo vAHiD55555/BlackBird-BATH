@@ -222,3 +222,11 @@ def test_supervisor_policy_rejects_stale_and_unlisted_proposals():
         )
     with pytest.raises(SupervisorApprovalError, match="allowlist"):
         policy.review(replace(proposal(), symbol="USDJPY"), now=NOW)
+
+
+def test_supervisor_policy_rejects_missing_or_short_agent_credentials():
+    from bath.supervisor import SupervisorReviewPolicy
+    with pytest.raises(ValueError, match="at least one"):
+        SupervisorReviewPolicy(agent_tokens={})
+    with pytest.raises(ValueError, match="32 bytes"):
+        SupervisorReviewPolicy(agent_tokens={"trader-a": "short"})
