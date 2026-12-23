@@ -178,3 +178,24 @@ def test_global_account_state_block_does_not_penalize_agent(tmp_path):
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_supervisor_account_guard_rejects_malformed_drawdown_baselines(tmp_path):
+    ledger = EventLedger(str(tmp_path / "bad-baseline.sqlite3"))
+    ledger.append("paper.account_initialized", {
+        "account_currency": "USD",
+        "initial_equity": "10000",
+        "day_key": NOW.date().isoformat(),
+        "created_at": NOW.isoformat(),
+    })
+    ledger.append("paper.account_marked", {
+        "balance": "10000",
+        "equity": "10000",
+        "high_watermark": "NaN",
+        "day_start_equity": "0",
+        "day_key": NOW.date().isoformat(),
+        "timestamp": NOW.isoformat(),
+        "marks": [],
+    })
+    with pytest.raises(SupervisorApprovalError, match="baseline metrics"):
+        guard(ledger).snapshot(now=NOW)
