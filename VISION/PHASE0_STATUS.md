@@ -23,7 +23,7 @@
 See [PHASE2_PAPER_EXECUTION.md](PHASE2_PAPER_EXECUTION.md) and [PHASE2B_PAPER_BROKER.md](PHASE2B_PAPER_BROKER.md).
 
 ## Verification
-Latest CI run 233: 126 tests passed on Python 3.10 and 126 on Python 3.12. See [CI_STATUS.md](CI_STATUS.md).
+Latest CI run 233: 151 tests passed on Python 3.10 and 151 on Python 3.12. See [CI_STATUS.md](CI_STATUS.md).
 
 ## Not implemented
 - Live provider reachability/quality validation from Android/Termux or the intended host.
