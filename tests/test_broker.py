@@ -353,10 +353,12 @@ def test_broker_entry_uses_separate_supervisor_process_end_to_end(tmp_path):
 
 def test_broker_reports_closed_trade_to_persistent_supervisor_governance(tmp_path):
     import threading
+    from dataclasses import replace
     from bath.authority import SupervisorApprovalClient
     from bath.governance import AgentState, SupervisorGovernance
     from bath.supervisor import SupervisorReviewPolicy, make_server
 
+    current = datetime.now(timezone.utc)
     agent_token = "agent-token-at-least-32-bytes-long"
     broker_token = "broker-report-token-at-least-32-bytes-long"
     governance = SupervisorGovernance(
@@ -366,7 +368,7 @@ def test_broker_reports_closed_trade_to_persistent_supervisor_governance(tmp_pat
         agent_tokens={"trader-a": agent_token},
         allowed_symbols={"EURUSD"},
         governance=governance,
-        max_proposal_age_seconds=300,
+        max_proposal_age_seconds=60,
     )
     server = make_server(
         SupervisorAuthority(SECRET), port=0, review_policy=policy,
@@ -385,17 +387,17 @@ def test_broker_reports_closed_trade_to_persistent_supervisor_governance(tmp_pat
             account=AccountSpec("USD"),
             commission_per_lot_round_turn_account="7",
             slippage_pips_per_side="0.5",
-            primary_provider=FakePrimaryProvider(),
-            secondary_provider=FakeSecondaryProvider(),
+            primary_provider=FakePrimaryProvider(quote(timestamp=current)),
+            secondary_provider=FakeSecondaryProvider(mid(timestamp=current)),
             supervisor_authority=client,
         )
-        item = proposal("governance-close")
+        item = replace(proposal("governance-close"), created_at=current)
         approval = client.request_approval(item, agent_token=agent_token)
         position = instance.open_position(
-            proposal=item, instrument=instrument(), approval=approval, now=NOW,
+            proposal=item, instrument=instrument(), approval=approval, now=current,
         )
-        instance.primary_provider.current = quote(1.1010, 1.1012)
-        instance.close_position(position_id=position.position_id, now=NOW)
+        instance.primary_provider.current = quote(1.1010, 1.1012, timestamp=current)
+        instance.close_position(position_id=position.position_id, now=current)
         assert governance.history("trader-a") == (True,)
         assert governance.state("trader-a") == AgentState.ACTIVE
         assert any(
