@@ -106,3 +106,17 @@ def test_candle_store_requires_timezone_aware_import_time(tmp_path):
     store = CandleStore(tmp_path / "history.sqlite3")
     with pytest.raises(ValueError, match="timezone-aware"):
         store.import_series(series(), imported_at=datetime(2026, 12, 23))
+
+
+def test_candle_store_detects_metadata_tampering(tmp_path):
+    store = CandleStore(tmp_path / "history.sqlite3")
+    info = store.import_series(series())
+    with sqlite3.connect(store.path) as connection:
+        connection.execute("DROP TRIGGER datasets_immutable_update")
+        connection.execute(
+            "UPDATE datasets SET gap_count=99 WHERE dataset_id=?",
+            (info.dataset_id,),
+        )
+    with pytest.raises(RuntimeError, match="metadata mismatch"):
+        store.load_series(info.dataset_id)
+    assert not store.verify_integrity()
