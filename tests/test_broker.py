@@ -261,9 +261,12 @@ def test_consumed_supervisor_approval_cannot_be_replayed(tmp_path, monkeypatch):
         instance.open_position(
             proposal=item, instrument=instrument(), approval=token, now=NOW,
         )
-    instance.secondary_provider = FakeSecondaryProvider()
+    restored = broker(
+        tmp_path, ledger=instance.ledger, primary=instance.primary_provider,
+        secondary=FakeSecondaryProvider(), authority=instance.supervisor_authority,
+    )
     with pytest.raises(PaperExecutionRejected, match="approval replay"):
-        instance.open_position(
+        restored.open_position(
             proposal=item, instrument=instrument(), approval=token, now=NOW,
         )
 
