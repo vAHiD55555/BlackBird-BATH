@@ -1,6 +1,31 @@
 from dataclasses import dataclass
 import math
 import os
+import re
+from pathlib import Path
+
+
+def load_dotenv(path: str = ".env") -> None:
+    """Load simple KEY=VALUE pairs without overriding process environment."""
+    file_path = Path(path)
+    if not file_path.is_file():
+        return
+    for raw_line in file_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", key) or key in os.environ:
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        os.environ[key] = value
 
 
 @dataclass(frozen=True)
@@ -16,6 +41,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        load_dotenv()
         s = cls(
             environment=os.getenv("BATH_ENV", "development"),
             db_path=os.getenv("BATH_DB_PATH", "data/bath.sqlite3"),
