@@ -5,6 +5,7 @@
 - Signals are generated at a candle close and executed at the next candle open.
 - One open position at a time; risk-based lot sizing is rounded down to the configured lot step.
 - Side-aware entry/exit prices include half-spread and adverse slippage on each side.
+- If tick-derived candles contain per-bar observed spread, entry and exit costs use those values; otherwise the configured fixed spread is used.
 - Round-turn commission, spread and slippage are separately reported.
 - Stop-loss gap-through handling fills at the adverse bar open when the market gaps beyond the stop.
 - Time exits and deterministic end-of-data liquidation.
@@ -16,7 +17,7 @@
 - A strategy sees only bars that have fully closed.
 - The signal is acted on at the next bar open, never at the same bar close.
 - The current incomplete candle is excluded by the history ingestion layer.
-- Stop fills use only the execution bar's OHLC and adverse gap logic.
+- Stop fills use only the execution bar's mid OHLC and adverse gap logic. Exact bid/ask stop triggering at tick resolution remains future work.
 - Walk-forward folds keep an explicit purge interval between train and test segments.
 
 ## Cost assumptions
@@ -24,8 +25,8 @@
 - Default slippage: 0.5 pips per side.
 - Default commission: USD 7 per lot round turn.
 - Risk sizing includes the configured spread, two-sided slippage and round-turn commission.
-- The engine accepts only explicitly declared mid-price candles. Bid/ask-only series are rejected rather than silently misinterpreted.
-- CSV data currently contains OHLC only; spread is a configurable assumption, not historical observed spread.
+- The engine accepts only explicitly declared mid-price candles. Bid/ask-only candle series are rejected rather than silently misinterpreted; Dukascopy bid/ask tick files can be aggregated into mid bars with observed average spread.
+- Generic mid CSV data can use a configured spread assumption; tick-derived mid bars carry an observed average spread for each bar.
 
 ## Not implemented yet
 - Bid/ask merge with time-varying spread reconstruction and execution on observed bid/ask sides.
