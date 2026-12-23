@@ -280,6 +280,8 @@ def test_walk_forward_cli_reports_purged_fold_results(tmp_path, monkeypatch, cap
     result = json.loads(capsys.readouterr().out)
     assert result["fold_count"] == 7
     assert result["total_trades"] == 0
+    assert result["total_spread_cost"] == "0"
+    assert "commission" in result["folds"][0]
     assert result["folds"][0]["test_start"] - result["folds"][0]["train_end"] == 5
     assert result["research_only"] is True
     assert result["live_execution"] is False
