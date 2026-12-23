@@ -21,7 +21,8 @@ pip install -e ".[dev]"
 cp .env.example .env
 cp .env.supervisor.example .env.supervisor
 bath generate-supervisor-key  # store only in .env.supervisor
-bath generate-agent-token     # set in .env and BATH_SUPERVISOR_AGENT_TOKENS in .env.supervisor
+bath generate-agent-token     # copy into .env and BATH_SUPERVISOR_AGENT_TOKENS in .env.supervisor
+bath generate-broker-token    # same value in .env and .env.supervisor
 pytest -q
 
 # Start this in a separate terminal/process (supervisor-only environment):
@@ -72,4 +73,4 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - Live execution is excluded from v1.
 
 ## Important
-The paper broker is a library component, not an unattended trading service yet. Every entry requires a signed supervisor approval and both market-data sources; without either service/provider, entries fail closed. Run `bath supervisor-serve` in a separate process with a private `.env.supervisor` file. Keep the signing key out of the broker's `.env`; the broker uses only its per-agent token to request review. The current supervisor is a deterministic first gate (agent token, symbol allowlist, proposal age and risk scaling), not yet an AI reviewer or full account-risk supervisor. Do not start autonomous paper operation until both data sources are validated from the deployment runtime, the remaining execution costs are modelled, and the strategy passes out-of-sample and walk-forward evaluation. Never commit secrets; keep .env local and .env.example secret-free.
+The paper broker is a library component, not an unattended trading service yet. Every entry requires a signed supervisor approval and both market-data sources; without either service/provider, entries fail closed. Run `bath supervisor-serve` in a separate process with a private `.env.supervisor` file. Keep the signing key out of the broker's `.env`; the broker uses only its per-agent token to request review. The current supervisor is a deterministic first gate (agent token, symbol allowlist, proposal age and risk scaling), not yet an AI reviewer or full account-risk supervisor. Broker-observed policy failures and completed executions are reported to its persistent governance ledger; a failed report is retained as a pending event in the broker ledger for later reconciliation. A completed stop-loss is an execution success, not a profitability claim. Do not start autonomous paper operation until both data sources are validated from the deployment runtime, the remaining execution costs are modelled, and the strategy passes out-of-sample and walk-forward evaluation. Never commit secrets; keep .env local and .env.example secret-free.
