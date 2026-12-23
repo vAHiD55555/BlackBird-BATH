@@ -205,3 +205,39 @@ def test_marketdata_verify_cli_keeps_legacy_positional_pip_size(monkeypatch, cap
     )
     cli.main()
     assert '"pip_size": "0.0001"' in capsys.readouterr().out
+
+
+def test_history_import_and_backtest_reuse_immutable_dataset_id(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    rows = ["timestamp,open,high,low,close,volume"]
+    for index in range(25):
+        opened = now - timedelta(hours=25 - index)
+        rows.append(f"{opened.isoformat()},1.1000,1.1001,1.0999,1.1000,100")
+    csv_path = tmp_path / "flat.csv"
+    csv_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    store_path = str(tmp_path / "history.sqlite3")
+
+    monkeypatch.setattr(
+        sys, "argv",
+        ["bath", "history-import", "EURUSD", "--csv", str(csv_path),
+         "--timeframe", "H1", "--price-type", "mid", "--store", store_path],
+    )
+    cli.main()
+    imported = json.loads(capsys.readouterr().out)
+    dataset_id = imported["dataset_id"]
+    assert imported["bar_count"] == 25
+
+    monkeypatch.setattr(
+        sys, "argv",
+        ["bath", "backtest", "EURUSD", "--dataset-id", dataset_id,
+         "--store", store_path, "--fast", "2", "--slow", "3"],
+    )
+    cli.main()
+    result = json.loads(capsys.readouterr().out)
+    assert result["dataset_id"] == dataset_id
+    assert result["trade_count"] == 0
+    assert result["live_execution"] is False
