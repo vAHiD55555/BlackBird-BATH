@@ -81,7 +81,7 @@ class CandleSeries:
         for left, right in zip(self.candles, self.candles[1:]):
             delta = int((right.open_time - left.open_time).total_seconds())
             if delta > interval:
-                gaps += max(0, delta // interval - 1)
+                gaps += max(0, (delta + interval - 1) // interval - 1)
         return gaps
 
     def visible_at(self, decision_time: datetime) -> tuple[Candle, ...]:
