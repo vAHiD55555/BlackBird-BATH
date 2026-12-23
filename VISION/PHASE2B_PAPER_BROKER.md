@@ -3,14 +3,14 @@
 ## Implemented
 - Paper-only account initialization pinned to account currency and initial equity.
 - Stateful open-position book with proposal-id deduplication.
-- Policy-gated position entry; missing supervisor, missing independent source, stale/divergent data or risk-limit breach blocks entry.
+- Broker fetches primary/secondary data itself; callers cannot inject arbitrary quote snapshots into entry, close, stop or mark methods.\n- Policy-gated position entry; missing supervisor, missing independent source, stale/divergent data or risk-limit breach blocks entry.
 - Bid/ask entry and exit fills, slippage and half round-turn commission at each side.
 - Gap-aware stop monitoring and stop fills.
 - Mark-to-market equity, unrealized PnL, open risk, daily loss and high-watermark drawdown.
 - Position/account event replay after restart.
 - Startup fails closed if the event ledger integrity check fails or account parameters mismatch.
 - Public account/position views are read-only copies.
-- Accepted, rejected, opened, marked and closed events are recorded in the tamper-evident ledger.
+- Accepted, rejected, opened, marked and closed events are recorded in the tamper-evident ledger.\n- Without a configured Twelve Data key/provider, new entries fail closed.
 - Paper broker has no live broker or network order interface.
 
 ## Current limitations
