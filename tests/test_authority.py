@@ -88,7 +88,8 @@ def test_short_secret_is_rejected():
         SupervisorAuthority("too-short")
 
 
-def test_supervisor_key_must_be_configured(monkeypatch):
+def test_supervisor_key_must_be_configured(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("BATH_SUPERVISOR_HMAC_KEY", raising=False)
     with pytest.raises(SupervisorApprovalError, match="not configured|missing"):
         SupervisorAuthority.from_env()
