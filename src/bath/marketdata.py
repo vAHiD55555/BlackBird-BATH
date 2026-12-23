@@ -176,6 +176,13 @@ class TwelveDataMidProvider:
         self.max_age_seconds = max_age_seconds
         self._opener = opener
 
+    @classmethod
+    def from_env(cls, **kwargs):
+        api_key = os.getenv("BATH_TWELVE_DATA_API_KEY", "")
+        if not api_key.strip():
+            raise MarketDataError("BATH_TWELVE_DATA_API_KEY is not configured")
+        return cls(api_key, **kwargs)
+
     def get_mid(self, symbol: str, *, now: datetime | None = None) -> MarketMidSnapshot:
         if not isinstance(symbol, str) or not re.fullmatch(r"[A-Z]{6}", symbol.upper()):
             raise MarketDataError("Forex symbol must contain exactly six letters")
