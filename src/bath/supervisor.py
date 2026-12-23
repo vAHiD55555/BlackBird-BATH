@@ -15,7 +15,7 @@ from .authority import (
 from .config import load_dotenv
 from .models import Side, TradeProposal
 from .governance import AgentState, SupervisorGovernance
-from .ledger import EventLedger
+from .ledger import EventLedger\nfrom .account_guard import PaperAccountRiskGuard
 
 
 MAX_REQUEST_BYTES = 16 * 1024
@@ -49,7 +49,8 @@ class SupervisorReviewPolicy:
                  max_proposal_age_seconds: int = 5,
                  risk_scale: str = "0.5",
                  reviewer_id: str = "supervisor-local",
-                 governance: SupervisorGovernance | None = None):
+                 governance: SupervisorGovernance | None = None,
+                 account_guard: PaperAccountRiskGuard | None = None):
         from decimal import Decimal, InvalidOperation
 
         if not isinstance(agent_tokens, dict):
@@ -83,6 +84,7 @@ class SupervisorReviewPolicy:
         self.risk_scale = str(scale)
         self.reviewer_id = reviewer_id.strip()
         self.governance = governance
+        self.account_guard = account_guard
         if self.governance is not None:
             for agent_id in self.agent_tokens:
                 self.governance.register_agent(agent_id)
@@ -116,10 +118,12 @@ class SupervisorReviewPolicy:
         age = (current - proposal.created_at).total_seconds()
         if age < -2 or age > self.max_proposal_age_seconds:
             raise SupervisorApprovalError("proposal is future-dated or stale")
+        if self.account_guard is not None:
+            self.account_guard.review(proposal, risk_scale=scale, now=current)
         return scale
 
 
-def policy_from_env(governance: SupervisorGovernance | None = None) -> SupervisorReviewPolicy:
+def policy_from_env(governance: SupervisorGovernance | None = None,\n                    account_guard: PaperAccountRiskGuard | None = None) -> SupervisorReviewPolicy:
     load_dotenv(".env.supervisor")
     try:
         agent_tokens = json.loads(os.getenv("BATH_SUPERVISOR_AGENT_TOKENS", "{}"))
@@ -270,7 +274,17 @@ def serve(host: str | None = None, port: int | None = None) -> None:
     governance = SupervisorGovernance(
         EventLedger(os.getenv("BATH_SUPERVISOR_DB_PATH", "data/supervisor.sqlite3"))
     )
-    policy = policy_from_env(governance)
+    account_guard = PaperAccountRiskGuard(
+        EventLedger(os.getenv("BATH_PAPER_LEDGER_PATH", "data/bath.sqlite3")),
+        account_currency=os.getenv("BATH_SUPERVISOR_ACCOUNT_CURRENCY", "USD"),
+        contract_size=os.getenv("BATH_SUPERVISOR_CONTRACT_SIZE", "100000"),
+        risk_per_trade=os.getenv("BATH_SUPERVISOR_RISK_PER_TRADE", "0.0025"),
+        max_open_risk=os.getenv("BATH_SUPERVISOR_MAX_OPEN_RISK", "0.01"),
+        daily_loss_limit=os.getenv("BATH_SUPERVISOR_DAILY_LOSS_LIMIT", "0.01"),
+        max_drawdown=os.getenv("BATH_SUPERVISOR_MAX_DRAWDOWN", "0.05"),
+        max_mark_age_seconds=int(os.getenv("BATH_SUPERVISOR_MAX_MARK_AGE_SECONDS", "20")),
+    )
+    policy = policy_from_env(governance, account_guard)
     bind_host = host or os.getenv("BATH_SUPERVISOR_HOST", "127.0.0.1")
     bind_port = port or int(os.getenv("BATH_SUPERVISOR_PORT", "8765"))
     broker_token = os.getenv("BATH_SUPERVISOR_BROKER_TOKEN", "")
