@@ -33,7 +33,7 @@
 - The current service is a deterministic approval gate, not a fully independent AI supervisor.
 
 ## Not implemented yet
-- Automatic scheduled retry/reconciliation when the supervisor is unavailable.
+- Automatic scheduling of the existing `bath supervisor-sync` command.
 - Full reconciliation for multi-currency accounts, margin/leverage, financing and pending report recovery.
 - A formal LIMITED-state transition and policy based on independently evaluated strategy evidence.
 - Model-assisted review with bounded, auditable outputs.
@@ -43,7 +43,7 @@
 The latest CI run is recorded in [CI_STATUS.md](CI_STATUS.md). Tests cover signed approvals, proposal fingerprinting, expiry, replay prevention, agent authentication, symbol allowlist, stale proposals, loopback/TLS constraints and broker-to-supervisor integration.
 
 ## Next steps
-1. Add a scheduled caller for the existing idempotent pending-outcome sync method.
+1. Schedule `bath supervisor-sync` after supervisor outages and on broker restart.
 2. Extend account-level review to cross-currency conversion, margin/leverage, financing and multi-account exposure.
 3. Add a formal LIMITED-state transition and policy based on independently evaluated strategy evidence.
 4. Add model-assisted review only after deterministic governance is complete; model output must never sign or bypass policy.
