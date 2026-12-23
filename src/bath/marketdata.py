@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 import json
 import math
+import os
 import re
 from typing import Callable, Protocol
 from urllib.error import HTTPError, URLError
