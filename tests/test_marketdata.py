@@ -108,3 +108,63 @@ def test_invalid_response_json_rejected():
 def test_boolean_market_fields_rejected(changes):
     with pytest.raises(MarketDataError):
         provider_for(payload(**changes)).get_snapshot("EURUSD", now=NOW)
+
+from decimal import Decimal
+from bath.marketdata import DataQualityGate, MarketMidSnapshot, TwelveDataMidProvider
+
+
+def test_twelve_data_mid_provider_parses_utc_candle_and_uses_api_key():
+    request_urls = []
+    data = {
+        "meta": {"symbol": "EUR/USD"},
+        "values": [{"datetime": NOW.strftime("%Y-%m-%d %H:%M:%S"), "close": "1.10000"}],
+    }
+    def opener(request, timeout):
+        request_urls.append(request.full_url)
+        return BytesIO(json.dumps(data).encode())
+    result = TwelveDataMidProvider("test-secret", opener=opener).get_mid("EURUSD", now=NOW)
+    assert result.symbol == "EURUSD"
+    assert result.mid == Decimal("1.10000")
+    assert "apikey=test-secret" in request_urls[0]
+    assert "interval=1min" in request_urls[0]
+
+
+def test_twelve_data_mid_provider_rejects_stale_candle():
+    old = NOW - timedelta(seconds=91)
+    data = {
+        "meta": {"symbol": "EUR/USD"},
+        "values": [{"datetime": old.strftime("%Y-%m-%d %H:%M:%S"), "close": "1.10000"}],
+    }
+    with pytest.raises(MarketDataError, match="stale"):
+        TwelveDataMidProvider("key", opener=lambda request, timeout:
+                              BytesIO(json.dumps(data).encode())).get_mid("EURUSD", now=NOW)
+
+
+def test_twelve_data_mid_provider_requires_api_key():
+    with pytest.raises(ValueError, match="API key"):
+        TwelveDataMidProvider("")
+
+
+def test_data_quality_gate_accepts_aligned_independent_mid():
+    primary = MarketSnapshot("EURUSD", 1.0999, 1.1001, NOW, "biquote:feed")
+    secondary = MarketMidSnapshot("EURUSD", Decimal("1.10000"), NOW, "twelvedata:mid_1min")
+    result = DataQualityGate().compare(primary, secondary, pip_size="0.0001", now=NOW)
+    assert result.accepted
+    assert result.divergence_pips == Decimal("0")
+
+
+def test_data_quality_gate_rejects_divergent_mid():
+    primary = MarketSnapshot("EURUSD", 1.0999, 1.1001, NOW, "biquote:feed")
+    secondary = MarketMidSnapshot("EURUSD", Decimal("1.1005"), NOW, "twelvedata:mid_1min")
+    with pytest.raises(MarketDataError, match="divergence"):
+        DataQualityGate(max_divergence_pips="3").compare(
+            primary, secondary, pip_size="0.0001", now=NOW
+        )
+
+
+def test_data_quality_gate_rejects_stale_primary():
+    old = NOW - timedelta(seconds=11)
+    primary = MarketSnapshot("EURUSD", 1.0999, 1.1001, old, "biquote:feed")
+    secondary = MarketMidSnapshot("EURUSD", Decimal("1.1000"), old, "twelvedata:mid_1min")
+    with pytest.raises(MarketDataError, match="primary market data is stale"):
+        DataQualityGate().compare(primary, secondary, pip_size="0.0001", now=NOW)
