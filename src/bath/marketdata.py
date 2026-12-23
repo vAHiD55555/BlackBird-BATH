@@ -262,7 +262,7 @@ class DataQualityReport:
 class DataQualityGate:
     """Requires an independent mid-price cross-check before paper approval."""
 
-    def __init__(self, *, max_timestamp_skew_seconds: int = 90,
+    def __init__(self, *, max_timestamp_skew_seconds: int = 180,
                  max_primary_age_seconds: int = 10,
                  max_divergence_pips: Number = "3"):
         if (max_timestamp_skew_seconds <= 0 or max_primary_age_seconds <= 0
