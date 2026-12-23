@@ -3,14 +3,16 @@ from decimal import Decimal
 
 import pytest
 
+from bath.authority import SupervisorAuthority
 from bath.broker import PaperBroker, PaperExecutionRejected
 from bath.config import Settings
 from bath.forex import AccountSpec
 from bath.ledger import EventLedger
-from bath.marketdata import MarketMidSnapshot, MarketDataError
+from bath.marketdata import MarketMidSnapshot
 from bath.models import MarketSnapshot, Side, TradeProposal
 
 NOW = datetime.now(timezone.utc)
+SECRET = "test-supervisor-secret-at-least-32-bytes-long"
 
 
 def quote(bid=1.0999, ask=1.1001, timestamp=NOW):
@@ -58,25 +60,39 @@ class FakeSecondaryProvider:
 
 
 def broker(tmp_path, initial_equity=10000, ledger=None,
-           primary=None, secondary=None, settings=None):
+           primary=None, secondary=None, settings=None, authority=None):
     event_ledger = ledger or EventLedger(str(tmp_path / "paper.sqlite3"))
     settings = settings or Settings(initial_equity=float(initial_equity))
     primary_provider = primary or FakePrimaryProvider()
     secondary_provider = secondary or FakeSecondaryProvider()
+    supervisor = authority or SupervisorAuthority(SECRET)
     return PaperBroker(
         ledger=event_ledger, settings=settings, account=AccountSpec("USD"),
         commission_per_lot_round_turn_account="7",
         slippage_pips_per_side="0.5",
         primary_provider=primary_provider,
         secondary_provider=secondary_provider,
+        supervisor_authority=supervisor,
     )
 
 
-def test_open_position_uses_policy_and_persists_paper_fill(tmp_path):
+def approve(instance, item, risk_scale="1"):
+    return instance.supervisor_authority.issue(
+        item, reviewer_id="supervisor-b", risk_scale=risk_scale, now=NOW,
+    )
+
+
+def open_one(instance, item=None, risk_scale="1"):
+    item = item or proposal()
+    return instance.open_position(
+        proposal=item, instrument=instrument(),
+        approval=approve(instance, item, risk_scale), now=NOW,
+    )
+
+
+def test_open_position_uses_signed_policy_approval_and_persists_fill(tmp_path):
     instance = broker(tmp_path)
-    position = instance.open_position(
-        proposal=proposal(), instrument=instrument(), now=NOW,
-    )
+    position = open_one(instance)
     assert position.entry_price == Decimal("1.10015")
     assert position.entry_commission == Decimal("0.35")
     assert position.risk_amount > 0
@@ -85,30 +101,57 @@ def test_open_position_uses_policy_and_persists_paper_fill(tmp_path):
     assert instance.ledger.verify_integrity()
     events = instance.ledger.read_all()
     assert any(e["event_type"] == "paper.position_opened" for e in events)
+    assert any(e["event_type"] == "paper.supervisor_approval_consumed" for e in events)
 
 
-def test_policy_rejection_is_audited_and_does_not_open_position(tmp_path):
+def test_missing_supervisor_approval_is_audited_and_blocks_entry(tmp_path):
     instance = broker(tmp_path)
-    with pytest.raises(PaperExecutionRejected, match="supervisor_unavailable"):
+    with pytest.raises(PaperExecutionRejected, match="supervisor approval is required"):
         instance.open_position(
-            proposal=proposal(), instrument=instrument(),
-            supervisor_available=False, now=NOW,
+            proposal=proposal(), instrument=instrument(), now=NOW,
         )
     assert not instance.positions
-    assert instance.balance == Decimal("10000.0")
     assert instance.ledger.read_all()[-1]["event_type"] == "paper.proposal_rejected"
+
+
+def test_invalid_supervisor_signature_blocks_entry(tmp_path):
+    instance = broker(tmp_path)
+    item = proposal()
+    invalid = SupervisorAuthority("different-secret-which-is-also-long-enough").issue(
+        item, reviewer_id="supervisor-b", now=NOW,
+    )
+    with pytest.raises(PaperExecutionRejected, match="approval invalid"):
+        instance.open_position(
+            proposal=item, instrument=instrument(), approval=invalid, now=NOW,
+        )
+    assert not instance.positions
+
+
+def test_supervisor_risk_scale_reduces_actual_position_size(tmp_path):
+    instance = broker(tmp_path)
+    position = open_one(instance, proposal(), risk_scale="0.5")
+    assert position.lots == Decimal("0.05")
+    assert position.entry_commission == Decimal("0.175")
+    opened = [e for e in instance.ledger.read_all()
+              if e["event_type"] == "paper.position_opened"][-1]
+    assert opened["payload"]["approval_risk_scale"] == "0.5"
+    assert opened["payload"]["approved_quantity"] == "0.05"
 
 
 def test_duplicate_proposal_id_is_rejected(tmp_path):
     instance = broker(tmp_path)
-    instance.open_position(proposal=proposal(), instrument=instrument(), now=NOW)
+    open_one(instance)
+    item = proposal()
     with pytest.raises(PaperExecutionRejected, match="already consumed"):
-        instance.open_position(proposal=proposal(), instrument=instrument(), now=NOW)
+        instance.open_position(
+            proposal=item, instrument=instrument(),
+            approval=approve(instance, item), now=NOW,
+        )
 
 
 def test_mark_to_market_calculates_equity_and_open_risk(tmp_path):
     instance = broker(tmp_path)
-    position = instance.open_position(proposal=proposal(), instrument=instrument(), now=NOW)
+    position = open_one(instance)
     instance.primary_provider.current = quote(1.0998, 1.1000)
     metrics = instance.mark_to_market(now=NOW)
     assert metrics.balance == Decimal("9999.65")
@@ -120,7 +163,7 @@ def test_mark_to_market_calculates_equity_and_open_risk(tmp_path):
 
 def test_close_position_records_net_pnl_and_replays_balance(tmp_path):
     instance = broker(tmp_path)
-    position = instance.open_position(proposal=proposal(), instrument=instrument(), now=NOW)
+    position = open_one(instance)
     instance.primary_provider.current = quote(1.1010, 1.1012)
     result = instance.close_position(position_id=position.position_id, now=NOW)
     assert result.pnl_quote == Decimal("8.00000")
@@ -133,6 +176,7 @@ def test_close_position_records_net_pnl_and_replays_balance(tmp_path):
     restored = broker(
         tmp_path, ledger=instance.ledger,
         primary=instance.primary_provider, secondary=instance.secondary_provider,
+        authority=instance.supervisor_authority,
     )
     assert restored.balance == result.balance_after
     assert not restored.positions
@@ -141,7 +185,7 @@ def test_close_position_records_net_pnl_and_replays_balance(tmp_path):
 
 def test_stop_monitor_closes_gap_through_position(tmp_path):
     instance = broker(tmp_path)
-    position = instance.open_position(proposal=proposal(), instrument=instrument(), now=NOW)
+    position = open_one(instance)
     instance.primary_provider.current = quote(1.0980, 1.0982)
     results = instance.check_stops(now=NOW)
     assert len(results) == 1
@@ -152,16 +196,13 @@ def test_stop_monitor_closes_gap_through_position(tmp_path):
 
 def test_restart_automatically_marks_positions_before_second_entry(tmp_path):
     instance = broker(tmp_path)
-    instance.open_position(
-        proposal=proposal("p1"), instrument=instrument(), now=NOW,
-    )
+    open_one(instance, proposal("p1"))
     restored = broker(
         tmp_path, ledger=instance.ledger,
         primary=instance.primary_provider, secondary=instance.secondary_provider,
+        authority=instance.supervisor_authority,
     )
-    second = restored.open_position(
-        proposal=proposal("p2"), instrument=instrument(), now=NOW,
-    )
+    second = open_one(restored, proposal("p2"))
     assert second.position_id in restored.positions
     assert len(restored.positions) == 2
 
@@ -174,6 +215,7 @@ def test_ledger_account_currency_mismatch_fails_closed(tmp_path):
             account=AccountSpec("EUR"),
             primary_provider=instance.primary_provider,
             secondary_provider=instance.secondary_provider,
+            supervisor_authority=instance.supervisor_authority,
         )
 
 
@@ -186,7 +228,7 @@ def test_non_positive_equity_is_rejected_by_metrics(tmp_path):
 
 def test_broker_public_state_views_are_read_only(tmp_path):
     instance = broker(tmp_path)
-    position = instance.open_position(proposal=proposal(), instrument=instrument(), now=NOW)
+    position = open_one(instance)
     exposed = instance.positions
     exposed.clear()
     assert position.position_id in instance.positions
@@ -198,21 +240,38 @@ def test_missing_secondary_source_is_audited_and_blocks_entry(tmp_path, monkeypa
     instance = broker(tmp_path)
     instance.secondary_provider = None
     monkeypatch.delenv("BATH_TWELVE_DATA_API_KEY", raising=False)
+    item = proposal()
     with pytest.raises(PaperExecutionRejected, match="independent market data unavailable"):
         instance.open_position(
-            proposal=proposal(), instrument=instrument(), now=NOW,
+            proposal=item, instrument=instrument(),
+            approval=approve(instance, item), now=NOW,
         )
     rejected = instance.ledger.read_all()[-1]
     assert rejected["event_type"] == "paper.proposal_rejected"
     assert not instance.positions
 
 
+def test_consumed_supervisor_approval_cannot_be_replayed(tmp_path, monkeypatch):
+    instance = broker(tmp_path)
+    instance.secondary_provider = None
+    monkeypatch.delenv("BATH_TWELVE_DATA_API_KEY", raising=False)
+    item = proposal()
+    token = approve(instance, item)
+    with pytest.raises(PaperExecutionRejected, match="independent market data unavailable"):
+        instance.open_position(
+            proposal=item, instrument=instrument(), approval=token, now=NOW,
+        )
+    instance.secondary_provider = FakeSecondaryProvider()
+    with pytest.raises(PaperExecutionRejected, match="approval replay"):
+        instance.open_position(
+            proposal=item, instrument=instrument(), approval=token, now=NOW,
+        )
+
+
 def test_daily_loss_circuit_breaker_is_latched_and_persisted(tmp_path):
     settings = Settings(initial_equity=10000, daily_loss_limit=0.0001)
     instance = broker(tmp_path, settings=settings)
-    position = instance.open_position(
-        proposal=proposal("p1"), instrument=instrument(), now=NOW,
-    )
+    position = open_one(instance, proposal("p1"))
     instance.primary_provider.current = quote(1.0990, 1.0992)
     instance.close_position(position_id=position.position_id, now=NOW)
     metrics = instance.mark_to_market(now=NOW)
@@ -226,5 +285,6 @@ def test_daily_loss_circuit_breaker_is_latched_and_persisted(tmp_path):
     restored = broker(
         tmp_path, ledger=instance.ledger, primary=instance.primary_provider,
         secondary=instance.secondary_provider, settings=settings,
+        authority=instance.supervisor_authority,
     )
     assert restored.trading_halted
