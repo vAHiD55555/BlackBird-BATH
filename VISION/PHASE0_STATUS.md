@@ -1,27 +1,58 @@
-# Phase 0 — Initial implementation status
+# BATH implementation status
 
-## Implemented in this bootstrap
-- Typed settings with fail-fast validation.
+## Implemented foundation
+- Typed settings with fail-fast validation, including NaN/Infinity rejection.
 - Market snapshot and trade proposal validation.
 - Deterministic policy gate with supervisor-availability fail-closed behavior.
-- SQLite append-only event ledger interface.
-- Minimal health CLI.
-- Unit tests.
+- Forex-specific policy path using explicit contract/account metadata.
+- Legacy generic policy path fails closed without Forex contract metadata.
+- SQLite event ledger with SHA-256 chain, immutable UPDATE/DELETE triggers, integrity verification and append lockout.
+- Minimal health CLI and read-only market-data connectivity check.
+- Unit tests and GitHub Actions matrix.
 
-## Deliberate limitations
-- No live execution code.
-- No paper broker yet.
-- No real market feed yet.
-- No AI provider integration.
-- The policy gate is a foundation, not a complete Forex risk model. Contract size, pip value, account currency conversion, margin, commissions, and slippage must be incorporated before real paper execution.
+## Phase 1A — Forex risk
+- Explicit instrument/account specifications; no assumed pair metadata.
+- Decimal risk calculations using side-specific entry quotes.
+- Tick/pip/lot-step validation.
+- Conservative direct/inverse bid/ask currency conversion.
+- Account-currency round-turn commission and two-sided slippage.
+- Stale/future quote and conversion rejection.
 
-## Next engineering tasks
-1. Define Forex instrument metadata and account-currency risk calculation.
-2. Add market-data provider interface and stale-data policy.
-3. Add deterministic paper broker and execution-cost model.
-4. Add agent authority state machine and event-based audit tests.
-5. Add integration tests and a reproducible demo dataset.
+See [PHASE1_FOREX_RISK.md](PHASE1_FOREX_RISK.md).
 
+## Phase 1B — Market data
+- Provider-neutral protocol and strict BiQuote REST adapter candidate.
+- Validates bid/ask, timestamp, source, market state, provider freshness and local freshness.
+- Direct/inverse conversion quote retrieval.
+- Read-only command: bath marketdata-check EURUSD.
 
-## Phase 1A update
-The contract-aware Forex risk primitive and its deterministic policy integration are now implemented on branch gpt-6. See [PHASE1_FOREX_RISK.md](PHASE1_FOREX_RISK.md). This remains a calculation and policy foundation: no market provider or paper execution adapter has been connected. The GitHub Actions test workflow has been added; remote test status must be checked separately and is not assumed to be passing.
+BiQuote is not yet approved as a production dependency. Live reachability, data quality and network availability from the intended Android/Termux or hosting environment remain unverified. A second independent source and divergence gate are required.
+
+See [PHASE1B_MARKET_DATA.md](PHASE1B_MARKET_DATA.md).
+
+## Phase 1C — Audit ledger
+- Append-only API, hash-linked events and SQLite mutation-blocking triggers.
+- Detects tampering and blocks new appends if the chain is invalid.
+- Migrates the original Phase 0 schema.
+
+See [PHASE1C_LEDGER.md](PHASE1C_LEDGER.md).
+
+## Verification
+Latest CI matrix: **61 tests passed on Python 3.10 and 61 tests passed on Python 3.12**. See [CI_STATUS.md](CI_STATUS.md).
+
+## Not implemented
+- Independently validated primary/secondary live market data and divergence monitoring.
+- Historical data ingestion and Forex strategy engine.
+- Paper broker, margin, financing/swap, gaps, partial fills and persistent positions.
+- Agent authority/supervisor state machine and model gateway.
+- Dashboard and operational deployment.
+- Live execution is excluded from v1.
+
+## Next engineering sequence
+1. Validate provider reachability and source behaviour from the intended runtime.
+2. Add a second independent market-data source and divergence gate.
+3. Add validated instrument/account configuration.
+4. Implement deterministic Paper Broker and persistent position/account state.
+5. Add supervisor state machine, agent permissions and independent recovery.
+6. Build walk-forward evaluation, demo dataset and reproducible reports.
+7. Integrate dashboard only after the backend contracts stabilize.
