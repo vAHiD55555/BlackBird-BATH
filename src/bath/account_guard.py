@@ -54,8 +54,10 @@ class PaperAccountRiskGuard:
         self.max_drawdown = self._fraction(max_drawdown, "max_drawdown")
         if not 1 <= max_mark_age_seconds <= 300:
             raise ValueError("max_mark_age_seconds must be between 1 and 300")
-        if not self.account_currency:
-            raise ValueError("account currency is required")
+        if self.account_currency != "USD":
+            raise ValueError(
+                "supervisor account preflight currently supports USD accounts only"
+            )
         if self.risk_per_trade > self.max_open_risk:
             raise ValueError("risk_per_trade cannot exceed max_open_risk")
         self.max_mark_age_seconds = max_mark_age_seconds
