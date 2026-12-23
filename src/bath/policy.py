@@ -74,7 +74,8 @@ class PolicyEngine:
                        secondary_mid: MarketMidSnapshot | None = None,
                        slippage_pips_per_side: str = "0",
                        commission_per_lot_round_turn_account: str = "0",
-                       supervisor_available: bool = True) -> PolicyDecision:
+                       supervisor_available: bool = True,
+                       now=None) -> PolicyDecision:
         """Evaluate Forex risk using explicit contract and account metadata.
 
         Proposal quantity is interpreted as lots. Risk is calculated using the
@@ -105,7 +106,7 @@ class PolicyEngine:
             return PolicyDecision(False, "independent_data_source_missing")
         try:
             DataQualityGate().compare(
-                snapshot, secondary_mid, pip_size=instrument.pip_size
+                snapshot, secondary_mid, pip_size=instrument.pip_size, now=now
             )
         except (MarketDataError, ValueError, TypeError) as exc:
             return PolicyDecision(False, f"market_data_quality_rejected:{exc}")
@@ -117,6 +118,7 @@ class PolicyEngine:
                 lots=proposal.quantity, conversion=conversion,
                 slippage_pips_per_side=slippage_pips_per_side,
                 commission_per_lot_round_turn_account=commission_per_lot_round_turn_account,
+                now=now,
             )
         except (ValueError, TypeError) as exc:
             return PolicyDecision(False, f"forex_risk_invalid:{exc}")
