@@ -143,3 +143,23 @@ def test_supervisor_guard_includes_spread_slippage_and_commission_buffer(tmp_pat
     # Raw stop distance is below 0.25% risk; conservative execution-cost buffers push it above.
     with pytest.raises(SupervisorApprovalError, match="per-trade risk"):
         g.review(proposal(quantity=0.18), risk_scale="1", now=NOW)
+
+
+def test_global_account_state_block_does_not_penalize_agent(tmp_path):
+    from bath.governance import AgentState, SupervisorGovernance
+    from bath.supervisor import SupervisorReviewPolicy
+
+    ledger = initialized_ledger(tmp_path)
+    ledger.append("paper.trading_halted", {"reason": "max_drawdown"})
+    governance = SupervisorGovernance(
+        EventLedger(str(tmp_path / "governance.sqlite3"))
+    )
+    policy = SupervisorReviewPolicy(
+        agent_tokens={"trader-a": "agent-token-at-least-32-bytes-long"},
+        governance=governance,
+        account_guard=guard(ledger),
+    )
+    with pytest.raises(SupervisorApprovalError, match="circuit breaker"):
+        policy.review(proposal(), now=NOW)
+    assert governance.state("trader-a") == AgentState.ACTIVE
+    assert governance.history("trader-a") == ()
