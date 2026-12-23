@@ -123,8 +123,12 @@ class PaperAccountRiskGuard:
             equity = balance
             day_key = current.date().isoformat()
             if latest_mark is None:
-                high_watermark = Decimal(initialized["initial_equity"])
-                day_start = balance
+                initial_equity = Decimal(initialized["initial_equity"])
+                high_watermark = initial_equity
+                day_start = (
+                    initial_equity
+                    if initialized.get("day_key") == day_key else balance
+                )
             else:
                 high_watermark = Decimal(latest_mark.get("high_watermark", balance))
                 day_start = (
