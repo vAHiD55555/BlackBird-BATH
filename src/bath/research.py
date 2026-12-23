@@ -165,9 +165,12 @@ class BacktestEngine:
         )
         if risk_per_lot <= 0:
             return Decimal("0")
-        raw = (equity * c.risk_per_trade) / risk_per_lot
+        raw = min(
+            (equity * c.risk_per_trade) / risk_per_lot,
+            c.max_lot,
+        )
         lots = (raw / c.lot_step).to_integral_value(rounding=ROUND_DOWN) * c.lot_step
-        return min(c.max_lot, lots) if lots >= c.min_lot else Decimal("0")
+        return lots if lots >= c.min_lot else Decimal("0")
 
     def _costs(self, lots: Decimal, entry_spread_pips: Decimal,
                exit_spread_pips: Decimal) -> tuple[Decimal, Decimal, Decimal]:
