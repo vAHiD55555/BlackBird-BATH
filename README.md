@@ -51,6 +51,7 @@ bath backtest EURUSD --csv ./EURUSD_H1_mid.csv --timeframe H1 --price-type mid
 bath history-import EURUSD --ticks ./download/eurusd-tick.csv --timeframe H1 --store data/history.sqlite3
 # The command prints a content-addressed dataset ID; reuse it exactly:
 bath backtest EURUSD --dataset-id YOUR_DATASET_ID --store data/history.sqlite3 --fast 5 --slow 20
+bath walk-forward EURUSD --dataset-id YOUR_DATASET_ID --store data/history.sqlite3 --train-bars 500 --test-bars 100 --purge-bars 20
 ```
 
 If editable installation is inconvenient:
@@ -79,15 +80,16 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - Read-only market-data check and verification CLI commands.
 - Strict offline CSV Forex candle ingestion with UTC timestamps or epoch milliseconds, explicit mid/bid/ask metadata, OHLC validation, duplicate/future/incomplete-bar rejection, gap reporting and closed-bar-only strategy visibility.
 - Dukascopy bid/ask tick CSV aggregation into mid OHLC bars with per-bar observed spread; the backtester uses variable spread when available.
-- Deterministic no-lookahead backtester: signals on closed bars, next-bar-open fills, cost-aware sizing, stop-gap handling and walk-forward fold planner. SMA crossover is a research baseline only.
+- Deterministic no-lookahead backtester: signals on closed bars, next-bar-open fills, cost-aware sizing, stop-gap handling and variable spread when tick-derived data is available.
+- Purged walk-forward evaluator trains strategy factories on past-only training windows and runs trades only in isolated test windows. CLI reports each fold and a no-trade baseline; SMA crossover remains a research baseline only.
 
 ## Not implemented yet
 - Live provider reachability/quality validation from the intended Android/Termux or hosting environment.
-- Historical candle ingestion and tested Forex strategies.
+- Verified historical data provenance, nested/untouched out-of-sample evaluation and independently reviewed Forex strategies.
 - Margin, leverage, financing/swap, rollover, partial fills and liquidity impact.
 - Automatic scheduling of `bath supervisor-sync`, LIMITED-state operations, cross-currency account risk, margin/leverage and financing models.
 - Autonomous scheduling, model gateway and dashboard.
 - Live execution is excluded from v1.
 
 ## Important
-The paper broker is a library component, not an unattended trading service yet. Every entry requires a signed supervisor approval and both market-data sources; without either service/provider, entries fail closed. Run `bath supervisor-serve` in a separate process with a private `.env.supervisor` file. Keep the signing key out of the broker's `.env`; the broker uses only its per-agent token to request review. The current supervisor is a deterministic first gate (agent token, symbol allowlist, proposal age and risk scaling), not yet an AI reviewer or full account-risk supervisor. Broker-observed policy failures and completed executions are reported to its persistent governance ledger; a failed report is retained as a pending event in the broker ledger; `sync_pending_supervisor_outcomes()` retries it safely with an idempotent report ID. A completed stop-loss is an execution success, not a profitability claim. Do not start autonomous paper operation until both data sources are validated from the deployment runtime, the remaining execution costs are modelled, and the strategy passes out-of-sample and walk-forward evaluation. Never commit secrets; keep .env local and .env.example secret-free.
+The paper broker is a library component, not an unattended trading service yet. Every entry requires a signed supervisor approval and both market-data sources; without either service/provider, entries fail closed. Run `bath supervisor-serve` in a separate process with a private `.env.supervisor` file. Keep the signing key out of the broker's `.env`; the broker uses only its per-agent token to request review. The current supervisor is a deterministic gate, not an AI reviewer. It enforces agent identity, symbol allowlist, proposal freshness, risk scaling and a separate account-risk preflight against the broker ledger; cross-currency exposure, margin/leverage and financing remain incomplete. Broker-observed policy failures and completed executions are reported to its persistent governance ledger; a failed report is retained as a pending event in the broker ledger; `sync_pending_supervisor_outcomes()` retries it safely with an idempotent report ID. A completed stop-loss is an execution success, not a profitability claim. Do not start autonomous paper operation until both data sources are validated from the deployment runtime, the remaining execution costs are modelled, and the strategy passes out-of-sample and walk-forward evaluation. Never commit secrets; keep .env local and .env.example secret-free.
