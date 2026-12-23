@@ -171,7 +171,8 @@ class SupervisorAuthority:
 class SupervisorApprovalClient:
     """Broker-side verifier client. It never loads or stores the HMAC signing key."""
 
-    def __init__(self, base_url: str, *, timeout_seconds: float = 2.0):
+    def __init__(self, base_url: str, *, timeout_seconds: float = 2.0,
+                 broker_token: str | None = None):
         from urllib.parse import urlparse
         parsed = urlparse(base_url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
@@ -180,15 +181,21 @@ class SupervisorApprovalClient:
             raise ValueError("non-loopback supervisor URLs require HTTPS")
         if not 0.1 <= timeout_seconds <= 10:
             raise ValueError("supervisor timeout must be between 0.1 and 10 seconds")
+        if broker_token is not None and len(broker_token.encode("utf-8")) < 32:
+            raise ValueError("broker token must be at least 32 bytes")
         self.base_url = base_url.rstrip("/")
         self.timeout_seconds = timeout_seconds
+        self.broker_token = broker_token
 
     @classmethod
     def from_env(cls):
         load_dotenv()
         url = os.getenv("BATH_SUPERVISOR_URL", "http://127.0.0.1:8765")
         timeout = float(os.getenv("BATH_SUPERVISOR_TIMEOUT_SECONDS", "2"))
-        return cls(url, timeout_seconds=timeout)
+        return cls(
+            url, timeout_seconds=timeout,
+            broker_token=os.getenv("BATH_SUPERVISOR_BROKER_TOKEN") or None,
+        )
 
     def verify(self, approval: SupervisorApproval, proposal: TradeProposal,
                *, now: datetime | None = None) -> Decimal:
@@ -304,3 +311,50 @@ class SupervisorApprovalClient:
             return SupervisorApproval(**result["approval"])
         except (KeyError, TypeError) as exc:
             raise SupervisorApprovalError("supervisor returned a malformed approval") from exc
+
+
+    def report_outcome(self, agent_id: str, *, success: bool,
+                       critical: bool = False, reason: str = "") -> str:
+        """Report a broker-observed execution/policy outcome to governance."""
+        from urllib.error import HTTPError, URLError
+        from urllib.request import Request, urlopen
+
+        if not self.broker_token:
+            raise SupervisorApprovalError("broker outcome-report token is not configured")
+        if not isinstance(agent_id, str) or not agent_id.strip():
+            raise SupervisorApprovalError("agent_id is required")
+        if not isinstance(success, bool) or not isinstance(critical, bool):
+            raise SupervisorApprovalError("outcome flags must be booleans")
+        payload = {
+            "agent_id": agent_id.strip(),
+            "success": success,
+            "critical": critical,
+            "reason": str(reason)[:500],
+        }
+        request = Request(
+            self.base_url + "/v1/outcome",
+            data=json.dumps(payload, separators=(",", ":")).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "Authorization": "Bearer " + self.broker_token,
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=self.timeout_seconds) as response:
+                result = json.loads(response.read(8193).decode("utf-8"))
+        except HTTPError as exc:
+            try:
+                result = json.loads(exc.read(8193).decode("utf-8"))
+                reason = result.get("error", "outcome report rejected")
+            except Exception:
+                reason = "outcome report rejected"
+            raise SupervisorApprovalError(str(reason)) from exc
+        except (URLError, TimeoutError, OSError, ValueError) as exc:
+            raise SupervisorApprovalError(
+                f"independent supervisor unavailable: {exc}"
+            ) from exc
+        if not isinstance(result, dict) or result.get("ok") is not True:
+            raise SupervisorApprovalError("supervisor returned an invalid outcome response")
+        return str(result.get("state", "unknown"))
