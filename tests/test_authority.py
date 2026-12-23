@@ -176,7 +176,7 @@ def test_remote_supervisor_reviews_authenticated_proposal_and_issues_signed_appr
         client = SupervisorApprovalClient(
             f"http://127.0.0.1:{server.server_address[1]}"
         )
-        item = proposal()
+        item = replace(proposal(), created_at=datetime.now(timezone.utc))
         approval = client.request_approval(item, agent_token=token)
         assert approval.reviewer_id == "supervisor-local"
         assert authority.verify(approval, item) == Decimal("0.5")
