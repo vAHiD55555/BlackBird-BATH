@@ -14,3 +14,7 @@ This is tamper-evident, not tamper-proof. A database owner with sufficient acces
 
 ## Verification
 Unit tests cover ordering, append, NaN rejection, immutable triggers, tamper detection, append lockout and legacy-schema migration.
+
+
+## Automated verification
+The current ledger implementation passed the full 61-test Python 3.10 and Python 3.12 matrix. See [CI_STATUS.md](CI_STATUS.md).
