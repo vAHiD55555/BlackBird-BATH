@@ -349,3 +349,59 @@ def test_broker_entry_uses_separate_supervisor_process_end_to_end(tmp_path):
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_broker_reports_closed_trade_to_persistent_supervisor_governance(tmp_path):
+    import threading
+    from bath.authority import SupervisorApprovalClient
+    from bath.governance import AgentState, SupervisorGovernance
+    from bath.supervisor import SupervisorReviewPolicy, make_server
+
+    agent_token = "agent-token-at-least-32-bytes-long"
+    broker_token = "broker-report-token-at-least-32-bytes-long"
+    governance = SupervisorGovernance(
+        EventLedger(str(tmp_path / "governance.sqlite3"))
+    )
+    policy = SupervisorReviewPolicy(
+        agent_tokens={"trader-a": agent_token},
+        allowed_symbols={"EURUSD"},
+        governance=governance,
+    )
+    server = make_server(
+        SupervisorAuthority(SECRET), port=0, review_policy=policy,
+        broker_token=broker_token,
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = SupervisorApprovalClient(
+            f"http://127.0.0.1:{server.server_address[1]}",
+            broker_token=broker_token,
+        )
+        instance = PaperBroker(
+            ledger=EventLedger(str(tmp_path / "paper.sqlite3")),
+            settings=Settings(),
+            account=AccountSpec("USD"),
+            commission_per_lot_round_turn_account="7",
+            slippage_pips_per_side="0.5",
+            primary_provider=FakePrimaryProvider(),
+            secondary_provider=FakeSecondaryProvider(),
+            supervisor_authority=client,
+        )
+        item = proposal("governance-close")
+        approval = client.request_approval(item, agent_token=agent_token)
+        position = instance.open_position(
+            proposal=item, instrument=instrument(), approval=approval, now=NOW,
+        )
+        instance.primary_provider.current = quote(1.1010, 1.1012)
+        instance.close_position(position_id=position.position_id, now=NOW)
+        assert governance.history("trader-a") == (True,)
+        assert governance.state("trader-a") == AgentState.ACTIVE
+        assert any(
+            event["event_type"] == "paper.supervisor_outcome_reported"
+            for event in instance.ledger.read_all()
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
