@@ -497,3 +497,23 @@ def test_supervisor_scaled_quantity_below_minimum_is_rejected_without_agent_pena
     assert instance.ledger.read_all()[-1]["payload"]["reason"] == (
         "supervisor_scaled_quantity_below_minimum_lot"
     )
+
+
+def test_concurrent_entries_cannot_exceed_aggregate_open_risk(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    instance = broker(tmp_path)
+    items = [proposal(f"parallel-{index}", quantity=0.20) for index in range(12)]
+
+    def attempt(item):
+        try:
+            return open_one(instance, item)
+        except PaperExecutionRejected:
+            return None
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        results = list(pool.map(attempt, items))
+    opened = [item for item in results if item is not None]
+    assert len(opened) <= 4
+    assert len(instance.positions) == len(opened)
+    assert instance.open_risk_amount <= Decimal("10000") * Decimal("0.01")
