@@ -124,3 +124,74 @@ def test_csv_provider_accepts_utc_epoch_milliseconds_and_preserves_price_type(tm
     )
     assert series.price_type == "bid"
     assert series.candles[0].open_time == opened
+
+
+def write_ticks(tmp_path, rows):
+    path = tmp_path / "ticks.csv"
+    path.write_text(
+        "timestamp,askPrice,bidPrice,askVolume,bidVolume\n"
+        + "\n".join(rows) + "\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_dukascopy_tick_provider_builds_mid_candles_and_observed_spread(tmp_path):
+    from bath.history import DukascopyTickCsvProvider
+
+    base = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
+    rows = [
+        f"{int(base.timestamp()*1000)},1.1002,1.1000,1,1",
+        f"{int((base+timedelta(seconds=30)).timestamp()*1000)},1.1006,1.1002,1,1",
+        f"{int((base+timedelta(minutes=1)).timestamp()*1000)},1.1005,1.1001,1,1",
+        f"{int((base+timedelta(seconds=90)).timestamp()*1000)},1.1005,1.1003,1,1",
+        f"{int((base+timedelta(minutes=2)).timestamp()*1000)},1.1008,1.1006,1,1",
+    ]
+    path = write_ticks(tmp_path, rows)
+    series = DukascopyTickCsvProvider().load_candles(
+        path, symbol="EURUSD", timeframe="M1", pip_size="0.0001",
+        now=base + timedelta(minutes=2),
+    )
+    assert series.price_type == "mid"
+    assert len(series.candles) == 2
+    assert series.candles[0].open == Decimal("1.1001")
+    assert series.candles[0].high == Decimal("1.1004")
+    assert series.candles[0].close == Decimal("1.1004")
+    assert series.candles[0].spread_pips == Decimal("3")
+    assert series.candles[1].spread_pips == Decimal("2")
+
+
+def test_dukascopy_tick_provider_rejects_crossed_market(tmp_path):
+    from bath.history import DukascopyTickCsvProvider
+    path = write_ticks(tmp_path, [
+        f"{int(NOW.timestamp()*1000)},1.0999,1.1000,1,1",
+    ])
+    with pytest.raises(ValueError, match="bid/ask is invalid"):
+        DukascopyTickCsvProvider().load_candles(
+            path, symbol="EURUSD", timeframe="M1", now=NOW
+        )
+
+
+def test_dukascopy_tick_provider_rejects_out_of_order_ticks(tmp_path):
+    from bath.history import DukascopyTickCsvProvider
+    first = NOW - timedelta(minutes=2)
+    second = NOW - timedelta(minutes=3)
+    path = write_ticks(tmp_path, [
+        f"{int(first.timestamp()*1000)},1.1002,1.1000,1,1",
+        f"{int(second.timestamp()*1000)},1.1002,1.1000,1,1",
+    ])
+    with pytest.raises(ValueError, match="not ordered"):
+        DukascopyTickCsvProvider().load_candles(
+            path, symbol="EURUSD", timeframe="M1", now=NOW
+        )
+
+
+def test_dukascopy_tick_provider_excludes_incomplete_current_bar(tmp_path):
+    from bath.history import DukascopyTickCsvProvider
+    path = write_ticks(tmp_path, [
+        f"{int(NOW.timestamp()*1000)},1.1002,1.1000,1,1",
+    ])
+    with pytest.raises(ValueError, match="no fully closed"):
+        DukascopyTickCsvProvider().load_candles(
+            path, symbol="EURUSD", timeframe="M1", now=NOW
+        )
