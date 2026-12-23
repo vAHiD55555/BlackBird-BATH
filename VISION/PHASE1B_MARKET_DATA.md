@@ -8,6 +8,7 @@
 - Enforces both provider-reported quote age and local timestamp age.
 - Rejects future, stale, closed, malformed, mismatched and invalid-spread quotes.
 - Direct and inverse currency-conversion quote retrieval.
+- Read-only connectivity command: bath marketdata-check EURUSD.
 - No credentials or external Python packages.
 
 ## Provider assessment
@@ -24,6 +25,7 @@ References:
 
 Therefore:
 - The adapter is not enabled as a default provider.
+- The read-only connectivity command has not yet been run from the intended Android/Termux or hosting runtime.
 - It is suitable only for controlled paper-data evaluation until uptime, source stability, timestamp behaviour and Isfahan/Iran network reachability are independently tested.
 - No trading proposal may proceed on stale, closed, missing, malformed or future data.
 - A second independent provider and divergence monitor are still required before the market-data layer can be considered resilient.
@@ -34,13 +36,12 @@ Therefore:
 - It does not silently substitute another provider when a quote is invalid.
 - No live order or broker connection exists.
 
+## Automated verification
+Latest CI matrix: 61 tests passed on Python 3.10 and 61 tests passed on Python 3.12. These tests use mocked HTTP responses; they do not certify live endpoint availability or network reachability.
+
 ## Next steps
-1. Add provider configuration and a read-only health check.
-2. Run live reachability and timestamp tests from the intended Android/Termux or hosting environment.
-3. Add an independent second source and a deterministic divergence gate.
+1. Verify the read-only connectivity command from the intended Android/Termux or hosting runtime.
+2. Add an independent second source and a deterministic divergence gate.
+3. Add validated instrument/account configuration.
 4. Add historical candle ingestion with open-candle exclusion and gap detection.
 5. Connect only validated snapshots to the Paper Broker.
-
-
-## Automated verification
-The adapter and its strict validation tests passed in the latest CI snapshot: 52 tests passed on Python 3.10 and 52 on Python 3.12. This is mocked-HTTP testing, not a live endpoint or network-reachability certification.
