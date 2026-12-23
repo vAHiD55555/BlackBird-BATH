@@ -332,7 +332,12 @@ class SmaCrossStrategy:
             raise ValueError("moving-average periods or holding limit are invalid")
         self.fast_period = fast_period
         self.slow_period = slow_period
-        self.stop_distance = Decimal(str(stop_distance_pips)) * Decimal(str(pip_size))
+        stop_pips = Decimal(str(stop_distance_pips))
+        pip = Decimal(str(pip_size))
+        if (not stop_pips.is_finite() or stop_pips <= 0
+                or not pip.is_finite() or pip <= 0):
+            raise ValueError("stop distance and pip size must be finite and positive")
+        self.stop_distance = stop_pips * pip
         if not self.stop_distance.is_finite() or self.stop_distance <= 0:
             raise ValueError("stop distance must be finite and positive")
         self.max_hold_bars = max_hold_bars
