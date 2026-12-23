@@ -1,6 +1,6 @@
 """Deterministic, no-lookahead Forex backtesting with explicit execution costs."""
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation, ROUND_DOWN
+from datetime import datetime\nfrom decimal import Decimal, InvalidOperation, ROUND_DOWN
 from typing import Protocol, Sequence
 
 from .history import Candle, CandleSeries
@@ -12,6 +12,12 @@ class TradeSignal:
     side: Side
     stop_loss: Decimal
     max_hold_bars: int | None = None
+
+    def __post_init__(self):
+        try:
+            object.__setattr__(self, "stop_loss", Decimal(str(self.stop_loss)))
+        except (InvalidOperation, ValueError, TypeError) as exc:
+            raise ValueError("signal stop_loss must be a decimal") from exc
 
     def validate(self) -> None:
         if not isinstance(self.side, Side):
@@ -43,6 +49,17 @@ class BacktestConfig:
     max_lot: Decimal = Decimal("10")
     max_hold_bars: int = 24
 
+    def __post_init__(self):
+        for name in (
+            "initial_equity", "risk_per_trade", "contract_size", "pip_size",
+            "spread_pips", "slippage_pips_per_side",
+            "commission_per_lot_round_turn", "lot_step", "min_lot", "max_lot",
+        ):
+            try:
+                object.__setattr__(self, name, Decimal(str(getattr(self, name))))
+            except (InvalidOperation, ValueError, TypeError) as exc:
+                raise ValueError(f"{name} must be a decimal") from exc
+
     def validate(self) -> None:
         positive = {
             "initial_equity": self.initial_equity,
@@ -72,8 +89,8 @@ class BacktestConfig:
 @dataclass(frozen=True)
 class BacktestTrade:
     side: Side
-    entry_time: object
-    exit_time: object
+    entry_time: datetime
+    exit_time: datetime
     entry_mid: Decimal
     exit_mid: Decimal
     entry_fill: Decimal
@@ -90,7 +107,7 @@ class BacktestTrade:
 
 @dataclass(frozen=True)
 class EquityPoint:
-    timestamp: object
+    timestamp: datetime
     equity: Decimal
 
 
@@ -169,7 +186,7 @@ class BacktestEngine:
         return BacktestTrade(
             side=position.signal.side,
             entry_time=position.entry_bar.open_time,
-            exit_time=bar.open_time,
+            exit_time=bar.close_time,
             entry_mid=position.entry_mid,
             exit_mid=mid_exit,
             entry_fill=position.entry_fill,
