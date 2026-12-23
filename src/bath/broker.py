@@ -1,0 +1,426 @@
+"""Stateful paper-only broker backed by the tamper-evident event ledger."""
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Mapping
+from uuid import uuid4
+
+from .config import Settings
+from .forex import AccountSpec, ConversionRate, InstrumentSpec
+from .ledger import EventLedger
+from .marketdata import MarketMidSnapshot
+from .models import MarketSnapshot, Side, TradeProposal
+from .paper import PaperExecutionModel, PaperFill
+from .policy import PolicyEngine
+
+
+class PaperExecutionRejected(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class PaperPosition:
+    position_id: str
+    proposal_id: str
+    instrument: InstrumentSpec
+    side: Side
+    lots: Decimal
+    entry_price: Decimal
+    stop_loss: Decimal
+    opened_at: datetime
+    entry_commission: Decimal
+    risk_amount: Decimal
+    source: str
+
+
+@dataclass(frozen=True)
+class PaperAccountMetrics:
+    balance: Decimal
+    equity: Decimal
+    unrealized_pnl: Decimal
+    open_risk_amount: Decimal
+    open_risk_fraction: Decimal
+    daily_loss_fraction: Decimal
+    drawdown_fraction: Decimal
+    high_watermark: Decimal
+    day_start_equity: Decimal
+    timestamp: datetime
+
+
+@dataclass(frozen=True)
+class PaperCloseResult:
+    position_id: str
+    fill: PaperFill
+    pnl_quote: Decimal
+    pnl_account: Decimal
+    entry_commission: Decimal
+    exit_commission: Decimal
+    net_trade_pnl: Decimal
+    balance_after: Decimal
+
+
+class PaperBroker:
+    """Paper-only position/account state. No live broker API exists."""
+
+    def __init__(self, *, ledger: EventLedger, settings: Settings,
+                 account: AccountSpec,
+                 commission_per_lot_round_turn_account: str = "0",
+                 slippage_pips_per_side: str = "0",
+                 max_quote_age_seconds: int = 10):
+        settings.validate()
+        account.validate()
+        self.ledger = ledger
+        self.settings = settings
+        self.account = account
+        self.commission = Decimal(str(commission_per_lot_round_turn_account))
+        self.slippage = Decimal(str(slippage_pips_per_side))
+        if not self.commission.is_finite() or self.commission < 0:
+            raise ValueError("commission must be finite and non-negative")
+        if not self.slippage.is_finite() or self.slippage < 0:
+            raise ValueError("slippage must be finite and non-negative")
+        self.policy = PolicyEngine(settings)
+        self.execution = PaperExecutionModel(
+            max_quote_age_seconds=max_quote_age_seconds
+        )
+        self.balance = Decimal(str(settings.initial_equity))
+        self.positions: dict[str, PaperPosition] = {}
+        self.used_proposal_ids: set[str] = set()
+        self.high_watermark = self.balance
+        self.day_start_equity = self.balance
+        self.day_key = datetime.now(timezone.utc).date().isoformat()
+        self._last_metrics: PaperAccountMetrics | None = None
+        self._load_or_initialize()
+
+    @staticmethod
+    def _instrument_payload(instrument: InstrumentSpec) -> dict:
+        return {
+            "symbol": instrument.symbol,
+            "base_currency": instrument.base_currency,
+            "quote_currency": instrument.quote_currency,
+            "contract_size": str(instrument.contract_size),
+            "pip_size": str(instrument.pip_size),
+            "tick_size": str(instrument.tick_size),
+            "min_lot": str(instrument.min_lot),
+            "lot_step": str(instrument.lot_step),
+        }
+
+    @staticmethod
+    def _instrument_from_payload(data: dict) -> InstrumentSpec:
+        return InstrumentSpec(
+            data["symbol"], data["base_currency"], data["quote_currency"],
+            Decimal(data["contract_size"]), Decimal(data["pip_size"]),
+            Decimal(data["tick_size"]), Decimal(data["min_lot"]),
+            Decimal(data["lot_step"]),
+        )
+
+    def _load_or_initialize(self) -> None:
+        if not self.ledger.verify_integrity():
+            raise PaperExecutionRejected("event ledger integrity failure")
+        events = self.ledger.read_all()
+        account_event = next(
+            (e for e in events if e["event_type"] == "paper.account_initialized"),
+            None,
+        )
+        initial = Decimal(str(self.settings.initial_equity))
+        if account_event is None:
+            now = datetime.now(timezone.utc)
+            self.ledger.append("paper.account_initialized", {
+                "account_currency": self.account.currency.upper(),
+                "initial_equity": str(initial),
+                "day_key": now.date().isoformat(),
+                "created_at": now.isoformat(),
+            })
+            self.day_key = now.date().isoformat()
+            return
+        payload = account_event["payload"]
+        if payload["account_currency"].upper() != self.account.currency.upper():
+            raise PaperExecutionRejected("ledger account currency mismatch")
+        if Decimal(payload["initial_equity"]) != initial:
+            raise PaperExecutionRejected("ledger initial equity mismatch")
+        self.day_key = payload["day_key"]
+
+        for event in events:
+            data = event["payload"]
+            if event["event_type"] == "paper.position_opened":
+                position = PaperPosition(
+                    position_id=data["position_id"],
+                    proposal_id=data["proposal_id"],
+                    instrument=self._instrument_from_payload(data["instrument"]),
+                    side=Side(data["side"]),
+                    lots=Decimal(data["lots"]),
+                    entry_price=Decimal(data["entry_price"]),
+                    stop_loss=Decimal(data["stop_loss"]),
+                    opened_at=datetime.fromisoformat(data["opened_at"]),
+                    entry_commission=Decimal(data["entry_commission"]),
+                    risk_amount=Decimal(data["risk_amount"]),
+                    source=data["source"],
+                )
+                self.positions[position.position_id] = position
+                self.used_proposal_ids.add(position.proposal_id)
+                self.balance = Decimal(data["balance_after"])
+            elif event["event_type"] == "paper.position_closed":
+                self.positions.pop(data["position_id"], None)
+                self.used_proposal_ids.add(data["proposal_id"])
+                self.balance = Decimal(data["balance_after"])
+            elif event["event_type"] == "paper.account_marked":
+                self.balance = Decimal(data["balance"])
+                self.high_watermark = Decimal(data["high_watermark"])
+                self.day_start_equity = Decimal(data["day_start_equity"])
+                self.day_key = data["day_key"]
+
+    def _metrics_without_positions(self, now: datetime) -> PaperAccountMetrics:
+        equity = self.balance
+        daily_loss = max(
+            Decimal("0"),
+            (self.day_start_equity - equity) / self.day_start_equity,
+        )
+        drawdown = max(
+            Decimal("0"),
+            (self.high_watermark - equity) / self.high_watermark,
+        )
+        return PaperAccountMetrics(
+            self.balance, equity, Decimal("0"), Decimal("0"), Decimal("0"),
+            daily_loss, drawdown, self.high_watermark,
+            self.day_start_equity, now,
+        )
+
+    @property
+    def open_risk_amount(self) -> Decimal:
+        return sum((p.risk_amount for p in self.positions.values()), Decimal("0"))
+
+    def open_position(self, *, proposal: TradeProposal, snapshot: MarketSnapshot,
+                      instrument: InstrumentSpec,
+                      secondary_mid: MarketMidSnapshot,
+                      conversion: ConversionRate | None = None,
+                      supervisor_available: bool = True,
+                      now: datetime | None = None) -> PaperPosition:
+        if proposal.proposal_id in self.used_proposal_ids:
+            raise PaperExecutionRejected("proposal_id already consumed")
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            raise PaperExecutionRejected("broker clock must be timezone-aware")
+        if self.positions:
+            metrics = self._last_metrics
+            if metrics is None:
+                raise PaperExecutionRejected("mark_to_market required before another entry")
+            age = (current - metrics.timestamp).total_seconds()
+            if age < 0 or age > self.execution.max_quote_age_seconds:
+                raise PaperExecutionRejected("account marks are stale; mark_to_market again")
+        else:
+            metrics = self._metrics_without_positions(current)
+
+        decision = self.policy.evaluate_forex(
+            proposal, snapshot, instrument, self.account,
+            equity=float(metrics.equity),
+            current_open_risk=float(metrics.open_risk_fraction),
+            daily_loss=float(metrics.daily_loss_fraction),
+            drawdown=float(metrics.drawdown_fraction),
+            conversion=conversion,
+            secondary_mid=secondary_mid,
+            slippage_pips_per_side=str(self.slippage),
+            commission_per_lot_round_turn_account=str(self.commission),
+            supervisor_available=supervisor_available,
+        )
+        if not decision.approved:
+            raise PaperExecutionRejected(decision.reason)
+
+        fill = self.execution.entry_fill(
+            snapshot=snapshot, instrument=instrument, side=proposal.side,
+            slippage_pips_per_side=self.slippage, now=current,
+        )
+        lots = Decimal(str(proposal.quantity))
+        entry_commission = self.execution.commission_per_fill(
+            lots=lots, commission_per_lot_round_turn_account=self.commission
+        )
+        balance_after = self.balance - entry_commission
+        position = PaperPosition(
+            str(uuid4()), proposal.proposal_id, instrument, proposal.side, lots,
+            fill.price, Decimal(str(proposal.stop_loss)), fill.timestamp,
+            entry_commission, Decimal(str(decision.estimated_risk_amount)),
+            snapshot.source,
+        )
+        self.ledger.append("paper.position_opened", {
+            "position_id": position.position_id,
+            "proposal_id": position.proposal_id,
+            "symbol": instrument.symbol,
+            "side": position.side.value,
+            "lots": str(position.lots),
+            "entry_price": str(position.entry_price),
+            "stop_loss": str(position.stop_loss),
+            "opened_at": position.opened_at.isoformat(),
+            "entry_commission": str(position.entry_commission),
+            "risk_amount": str(position.risk_amount),
+            "source": position.source,
+            "instrument": self._instrument_payload(instrument),
+            "balance_after": str(balance_after),
+        })
+        self.positions[position.position_id] = position
+        self.used_proposal_ids.add(position.proposal_id)
+        self.balance = balance_after
+        self._last_metrics = None
+        return position
+
+    def close_position(self, *, position_id: str, snapshot: MarketSnapshot,
+                       conversion: ConversionRate | None = None,
+                       stop_triggered: bool = False,
+                       now: datetime | None = None) -> PaperCloseResult:
+        position = self.positions.get(position_id)
+        if position is None:
+            raise PaperExecutionRejected("position not found")
+        current = now or datetime.now(timezone.utc)
+        if stop_triggered:
+            fill = self.execution.stop_fill(
+                snapshot=snapshot, instrument=position.instrument,
+                position_side=position.side, stop_loss=position.stop_loss,
+                slippage_pips_per_side=self.slippage, now=current,
+            )
+        else:
+            fill = self.execution.exit_fill(
+                snapshot=snapshot, instrument=position.instrument,
+                position_side=position.side,
+                slippage_pips_per_side=self.slippage, now=current,
+            )
+        pnl_quote = self.execution.gross_pnl_quote(
+            position_side=position.side, entry_price=position.entry_price,
+            exit_price=fill.price, lots=position.lots,
+            instrument=position.instrument,
+        )
+        pnl_account = self.execution.pnl_account_currency(
+            pnl_quote=pnl_quote, instrument=position.instrument,
+            account=self.account, conversion=conversion, now=current,
+        )
+        exit_commission = self.execution.commission_per_fill(
+            lots=position.lots, commission_per_lot_round_turn_account=self.commission
+        )
+        balance_after = self.balance + pnl_account - exit_commission
+        net_trade_pnl = pnl_account - position.entry_commission - exit_commission
+        self.ledger.append("paper.position_closed", {
+            "position_id": position.position_id,
+            "proposal_id": position.proposal_id,
+            "symbol": position.instrument.symbol,
+            "closed_at": fill.timestamp.isoformat(),
+            "exit_price": str(fill.price),
+            "reason": fill.reason,
+            "pnl_quote": str(pnl_quote),
+            "pnl_account": str(pnl_account),
+            "entry_commission": str(position.entry_commission),
+            "exit_commission": str(exit_commission),
+            "net_trade_pnl": str(net_trade_pnl),
+            "balance_after": str(balance_after),
+        })
+        del self.positions[position_id]
+        self.balance = balance_after
+        self._last_metrics = None
+        return PaperCloseResult(
+            position_id, fill, pnl_quote, pnl_account,
+            position.entry_commission, exit_commission,
+            net_trade_pnl, balance_after,
+        )
+
+    def check_stops(self, *, quotes: Mapping[str, MarketSnapshot],
+                    conversions: Mapping[str, ConversionRate | None] | None = None,
+                    now: datetime | None = None) -> list[PaperCloseResult]:
+        results = []
+        conversions = conversions or {}
+        for position in list(self.positions.values()):
+            snapshot = quotes.get(position.instrument.symbol)
+            if snapshot is None:
+                raise PaperExecutionRejected(
+                    f"missing stop-monitor quote for {position.instrument.symbol}"
+                )
+            triggered = (
+                snapshot.bid <= float(position.stop_loss)
+                if position.side == Side.BUY
+                else snapshot.ask >= float(position.stop_loss)
+            )
+            if triggered:
+                results.append(self.close_position(
+                    position_id=position.position_id, snapshot=snapshot,
+                    conversion=conversions.get(position.instrument.symbol),
+                    stop_triggered=True, now=now,
+                ))
+        return results
+
+    def mark_to_market(self, *, quotes: Mapping[str, MarketSnapshot],
+                       conversions: Mapping[str, ConversionRate | None] | None = None,
+                       now: datetime | None = None) -> PaperAccountMetrics:
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            raise PaperExecutionRejected("broker clock must be timezone-aware")
+        conversions = conversions or {}
+        unrealized = Decimal("0")
+        risk_amount = Decimal("0")
+        marks = []
+        for position in self.positions.values():
+            snapshot = quotes.get(position.instrument.symbol)
+            if snapshot is None:
+                raise PaperExecutionRejected(
+                    f"missing mark quote for {position.instrument.symbol}"
+                )
+            conversion = conversions.get(position.instrument.symbol)
+            fill = self.execution.exit_fill(
+                snapshot=snapshot, instrument=position.instrument,
+                position_side=position.side,
+                slippage_pips_per_side=self.slippage, now=current,
+            )
+            pnl_quote = self.execution.gross_pnl_quote(
+                position_side=position.side, entry_price=position.entry_price,
+                exit_price=fill.price, lots=position.lots,
+                instrument=position.instrument,
+            )
+            pnl_account = self.execution.pnl_account_currency(
+                pnl_quote=pnl_quote, instrument=position.instrument,
+                account=self.account, conversion=conversion, now=current,
+            )
+            exit_commission = self.execution.commission_per_fill(
+                lots=position.lots,
+                commission_per_lot_round_turn_account=self.commission,
+            )
+            unrealized += pnl_account - exit_commission
+            risk_amount += position.risk_amount
+            marks.append({
+                "position_id": position.position_id,
+                "symbol": position.instrument.symbol,
+                "bid": str(snapshot.bid),
+                "ask": str(snapshot.ask),
+                "timestamp": snapshot.timestamp.isoformat(),
+                "source": snapshot.source,
+                "mark_price": str(fill.price),
+                "unrealized_net": str(pnl_account - exit_commission),
+            })
+
+        equity = self.balance + unrealized
+        if equity <= 0:
+            raise PaperExecutionRejected("non-positive account equity")
+        day_key = current.date().isoformat()
+        day_start = self.day_start_equity
+        if day_key != self.day_key:
+            day_start = equity
+        high_watermark = max(self.high_watermark, equity)
+        daily_loss = max(Decimal("0"), (day_start - equity) / day_start)
+        drawdown = max(Decimal("0"), (high_watermark - equity) / high_watermark)
+        open_risk_fraction = risk_amount / equity
+        metrics = PaperAccountMetrics(
+            self.balance, equity, unrealized, risk_amount,
+            open_risk_fraction, daily_loss, drawdown,
+            high_watermark, day_start, current,
+        )
+        self.ledger.append("paper.account_marked", {
+            "balance": str(self.balance),
+            "equity": str(equity),
+            "unrealized_pnl": str(unrealized),
+            "open_risk_amount": str(risk_amount),
+            "open_risk_fraction": str(open_risk_fraction),
+            "daily_loss_fraction": str(daily_loss),
+            "drawdown_fraction": str(drawdown),
+            "high_watermark": str(high_watermark),
+            "day_start_equity": str(day_start),
+            "day_key": day_key,
+            "timestamp": current.isoformat(),
+            "marks": marks,
+        })
+        self.high_watermark = high_watermark
+        self.day_start_equity = day_start
+        self.day_key = day_key
+        self._last_metrics = metrics
+        return metrics
