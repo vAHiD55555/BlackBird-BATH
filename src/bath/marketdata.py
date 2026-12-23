@@ -280,6 +280,14 @@ class DataQualityGate:
             raise MarketDataError("pip_size must be positive")
         if primary.symbol.replace("/", "").upper() != secondary.symbol.replace("/", "").upper():
             raise MarketDataError("market data providers disagree on symbol")
+        if not isinstance(primary.source, str) or not primary.source.strip():
+            raise MarketDataError("primary market data source is missing")
+        if not isinstance(secondary.source, str) or not secondary.source.strip():
+            raise MarketDataError("secondary market data source is missing")
+        primary_provider = primary.source.split(":", 1)[0].lower()
+        secondary_provider = secondary.source.split(":", 1)[0].lower()
+        if not primary_provider or primary_provider == secondary_provider:
+            raise MarketDataError("independent market data providers are required")
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None or secondary.timestamp.tzinfo is None:
             raise MarketDataError("data quality timestamps must be timezone-aware")
