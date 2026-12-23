@@ -139,10 +139,10 @@ class ForexRiskCalculator:
         destination = conversion.to_currency.upper()
         bid = dec(conversion.bid, "conversion bid")
         ask = dec(conversion.ask, "conversion ask")
-        # Selling quote currency into account currency uses the conversion bid.
+        # Stop-loss risk is a quote-currency liability; use the adverse conversion side.
         if source == quote and destination == target:
             return bid
-        # If the market is quoted account/quote, buying account currency uses ask.
+        # Inverse pair: the adverse liability conversion is the reciprocal of bid.
         if source == target and destination == quote:
             return Decimal("1") / ask
         raise ValueError("conversion rate does not connect quote and account currencies")
