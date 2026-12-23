@@ -58,9 +58,9 @@ class FakeSecondaryProvider:
 
 
 def broker(tmp_path, initial_equity=10000, ledger=None,
-           primary=None, secondary=None):
+           primary=None, secondary=None, settings=None):
     event_ledger = ledger or EventLedger(str(tmp_path / "paper.sqlite3"))
-    settings = Settings(initial_equity=float(initial_equity))
+    settings = settings or Settings(initial_equity=float(initial_equity))
     primary_provider = primary or FakePrimaryProvider()
     secondary_provider = secondary or FakeSecondaryProvider()
     return PaperBroker(
@@ -210,3 +210,26 @@ def test_missing_secondary_source_is_audited_and_blocks_entry(tmp_path, monkeypa
     rejected = instance.ledger.read_all()[-1]
     assert rejected["event_type"] == "paper.proposal_rejected"
     assert not instance.positions
+
+
+def test_daily_loss_circuit_breaker_is_latched_and_persisted(tmp_path):
+    settings = Settings(initial_equity=10000, daily_loss_limit=0.0001)
+    instance = broker(tmp_path, settings=settings)
+    position = instance.open_position(
+        proposal=proposal("p1"), instrument=instrument(), now=NOW,
+    )
+    instance.primary_provider.current = quote(1.0990, 1.0992)
+    instance.close_position(position_id=position.position_id, now=NOW)
+    metrics = instance.mark_to_market(now=NOW)
+    assert metrics.daily_loss_fraction >= Decimal("0.0001")
+    assert instance.trading_halted
+
+    with pytest.raises(PaperExecutionRejected, match="circuit breaker"):
+        instance.open_position(
+            proposal=proposal("p2"), instrument=instrument(), now=NOW,
+        )
+    restored = broker(
+        tmp_path, ledger=instance.ledger, primary=instance.primary_provider,
+        secondary=instance.secondary_provider, settings=settings,
+    )
+    assert restored.trading_halted
