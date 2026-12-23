@@ -123,6 +123,8 @@ class PaperBroker:
         )
         initial = Decimal(str(self.settings.initial_equity))
         if account_event is None:
+            if any(e["event_type"].startswith("paper.") for e in events):
+                raise PaperExecutionRejected("paper events exist without account initialization")
             now = datetime.now(timezone.utc)
             self.ledger.append("paper.account_initialized", {
                 "account_currency": self.account.currency.upper(),
@@ -170,19 +172,33 @@ class PaperBroker:
 
     def _metrics_without_positions(self, now: datetime) -> PaperAccountMetrics:
         equity = self.balance
-        daily_loss = max(
-            Decimal("0"),
-            (self.day_start_equity - equity) / self.day_start_equity,
-        )
-        drawdown = max(
-            Decimal("0"),
-            (self.high_watermark - equity) / self.high_watermark,
-        )
-        return PaperAccountMetrics(
+        day_key = now.date().isoformat()
+        day_start = equity if day_key != self.day_key else self.day_start_equity
+        high_watermark = max(self.high_watermark, equity)
+        daily_loss = max(Decimal("0"), (day_start - equity) / day_start)
+        drawdown = max(Decimal("0"), (high_watermark - equity) / high_watermark)
+        metrics = PaperAccountMetrics(
             self.balance, equity, Decimal("0"), Decimal("0"), Decimal("0"),
-            daily_loss, drawdown, self.high_watermark,
-            self.day_start_equity, now,
+            daily_loss, drawdown, high_watermark, day_start, now,
         )
+        self.high_watermark = high_watermark
+        self.day_start_equity = day_start
+        self.day_key = day_key
+        self.ledger.append("paper.account_marked", {
+            "balance": str(self.balance),
+            "equity": str(equity),
+            "unrealized_pnl": "0",
+            "open_risk_amount": "0",
+            "open_risk_fraction": "0",
+            "daily_loss_fraction": str(daily_loss),
+            "drawdown_fraction": str(drawdown),
+            "high_watermark": str(high_watermark),
+            "day_start_equity": str(day_start),
+            "day_key": day_key,
+            "timestamp": now.isoformat(),
+            "marks": [],
+        })
+        return metrics
 
     @property
     def open_risk_amount(self) -> Decimal:
@@ -328,10 +344,15 @@ class PaperBroker:
                 raise PaperExecutionRejected(
                     f"missing stop-monitor quote for {position.instrument.symbol}"
                 )
+            snapshot.validate()
+            if snapshot.symbol.upper() != position.instrument.symbol.upper():
+                raise PaperExecutionRejected("stop-monitor symbol mismatch")
+            bid = Decimal(str(snapshot.bid))
+            ask = Decimal(str(snapshot.ask))
             triggered = (
-                snapshot.bid <= float(position.stop_loss)
+                bid <= position.stop_loss
                 if position.side == Side.BUY
-                else snapshot.ask >= float(position.stop_loss)
+                else ask >= position.stop_loss
             )
             if triggered:
                 results.append(self.close_position(
