@@ -1,8 +1,18 @@
 """Persistent supervisor agent governance and quarantine state machine."""
 from collections import deque
 from enum import Enum
+from threading import RLock
+from functools import wraps
 
 from .ledger import EventLedger
+
+
+def _governance_locked(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return wrapped
 
 
 class AgentState(str, Enum):
@@ -25,6 +35,7 @@ class SupervisorGovernance:
             raise ValueError("window failure threshold is invalid")
         if probation_successes < 1:
             raise ValueError("probation_successes must be positive")
+        self._lock = RLock()
         self.ledger = ledger
         self.max_consecutive_failures = max_consecutive_failures
         self.rolling_window = rolling_window
@@ -74,6 +85,7 @@ class SupervisorGovernance:
                     persist=False,
                 )
 
+    @_governance_locked
     def register_agent(self, agent_id: str) -> None:
         if not isinstance(agent_id, str) or not agent_id.strip():
             raise ValueError("agent_id is required")
@@ -95,6 +107,7 @@ class SupervisorGovernance:
     def history(self, agent_id: str) -> tuple[bool, ...]:
         return tuple(self._outcomes.get(agent_id, ()))
 
+    @_governance_locked
     def record_outcome(self, agent_id: str, *, success: bool,
                        critical: bool = False, reason: str = "",
                        report_id: str | None = None) -> AgentState:
@@ -168,6 +181,7 @@ class SupervisorGovernance:
         if target == AgentState.PROBATION:
             self._probation_successes[agent_id] = 0
 
+    @_governance_locked
     def restore_to_probation(self, agent_id: str, *, reviewer_id: str,
                              evidence: str) -> None:
         if self.state(agent_id) != AgentState.QUARANTINED:
@@ -187,6 +201,7 @@ class SupervisorGovernance:
         self._consecutive_failures[agent_id] = 0
         self._outcomes[agent_id] = deque(maxlen=self.rolling_window)
 
+    @_governance_locked
     def disable(self, agent_id: str, *, reviewer_id: str, reason: str) -> None:
         if agent_id not in self._states:
             raise ValueError("unregistered agent")
