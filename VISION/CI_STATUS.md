@@ -1,9 +1,9 @@
 # CI status
 
 ## Latest verified run
-- GitHub Actions push run 51432788334 and pull-request run 51432801325.
-- Validated commit: `cbe6535eb6d92e44e5e7530a682ed99ad35396f3`.
-- Python 3.10: PASS — 220 tests passed.
+- GitHub Actions push run 51433215079 and pull-request run 51433225371.
+- Validated commit: `f109612138b86ec5e44813d7fb6a028979412bce`.
+- Python 3.10: PASS — 221 tests passed.
 - Python 3.12: PASS — 220 tests passed.
 - No live execution path is included or enabled.
 
@@ -11,6 +11,7 @@
 - Broker position admission, close, stop checks and mark-to-market are serialized with a re-entrant state lock.
 - Per-symbol stop checks continue when one symbol's quote or conversion is unavailable.
 - Supervisor transport outages are distinguished from invalid approvals and do not count as agent misconduct.
+- Durable source-event IDs back supervisor outcomes; sync can reconstruct a missing outbox record after a process interruption.
 - Scaled approval quantities are rounded down to the instrument lot step; below-minimum sizes are rejected without treating the agent as malicious.
 - Supervisor governance report-ID deduplication and state transitions are serialized; a committed outcome is replayed from the ledger if the following state-change append fails.
 - Account preflight rejects non-USD accounts until currency conversion is implemented there.
@@ -25,7 +26,7 @@
 - SQLite connections are explicitly closed; supervisor secret ignore rules and setup permissions are corrected.
 
 ## Remaining material risks and work
-- The broker source-event to supervisor-outcome outbox still has a narrow crash window before a pending report is written. Durable source-event reconciliation is still needed.
+- Supervisor outbox recovery now reconstructs missing pending reports from durable rejection/close events using the source event ID; supervisor-side report IDs remain idempotent.
 - Provider freshness and market reachability must be verified from the intended Termux/host runtime; no live provider certification is claimed.
 - Dukascopy downloader runtime, historical source provenance, incremental reconciliation and broker alignment remain unverified.
 - Backtests use aggregated OHLC bars; exact tick-level execution, bid/ask stop triggering, liquidity impact and partial fills are not implemented.
