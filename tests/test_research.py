@@ -278,10 +278,10 @@ def test_backtest_lot_cap_is_rounded_down_to_valid_lot_step():
 
 def test_backtest_rejects_observed_spread_with_mismatched_pip_unit():
     bars = list(standard_bars())
-    bars[0] = Candle(
-        bars[0].symbol, bars[0].timeframe, bars[0].open_time,
-        bars[0].open, bars[0].high, bars[0].low, bars[0].close,
-        bars[0].volume, bars[0].source,
+    bars[1] = Candle(
+        bars[1].symbol, bars[1].timeframe, bars[1].open_time,
+        bars[1].open, bars[1].high, bars[1].low, bars[1].close,
+        bars[1].volume, bars[1].source,
         spread_pips=Decimal("1.2"), spread_pip_size=Decimal("0.01"),
     )
     series = CandleSeries(
@@ -289,5 +289,5 @@ def test_backtest_rejects_observed_spread_with_mismatched_pip_unit():
     )
     with pytest.raises(ValueError, match="pip-size"):
         BacktestEngine(BacktestConfig(pip_size=Decimal("0.0001"))).run(
-            series, NoSignalStrategy()
+            series, OneShotStrategy()
         )
