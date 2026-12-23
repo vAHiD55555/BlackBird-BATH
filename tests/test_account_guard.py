@@ -136,3 +136,10 @@ def test_supervisor_policy_uses_independent_account_risk_guard(tmp_path):
         account_guard=account_guard,
     )
     assert policy.review(proposal(), now=NOW) == "0.5"
+
+
+def test_supervisor_guard_includes_spread_slippage_and_commission_buffer(tmp_path):
+    g = guard(initialized_ledger(tmp_path))
+    # Raw stop distance is below 0.25% risk; conservative execution-cost buffers push it above.
+    with pytest.raises(SupervisorApprovalError, match="per-trade risk"):
+        g.review(proposal(quantity=0.18), risk_scale="1", now=NOW)
