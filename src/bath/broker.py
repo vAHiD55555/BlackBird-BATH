@@ -227,14 +227,14 @@ class PaperBroker:
             self.supervisor_authority = SupervisorApprovalClient.from_env()
         return self.supervisor_authority
 
-    def _primary_quote(self, symbol: str, now: datetime) -> MarketSnapshot:
+    def _primary_quote(self, symbol: str, now: datetime | None) -> MarketSnapshot:
         try:
             return self.primary_provider.get_snapshot(symbol, now=now)
         except (MarketDataError, ValueError, TypeError) as exc:
             raise PaperExecutionRejected(f"primary market data unavailable: {exc}") from exc
 
     def _conversion(self, instrument: InstrumentSpec,
-                    now: datetime) -> ConversionRate | None:
+                    now: datetime | None) -> ConversionRate | None:
         if instrument.quote_currency.upper() == self.account.currency.upper():
             return None
         try:
@@ -245,7 +245,7 @@ class PaperBroker:
             raise PaperExecutionRejected(f"currency conversion unavailable: {exc}") from exc
 
     def _market_inputs(self, instrument: InstrumentSpec,
-                       now: datetime) -> tuple[MarketSnapshot, MarketMidSnapshot, ConversionRate | None]:
+                       now: datetime | None) -> tuple[MarketSnapshot, MarketMidSnapshot, ConversionRate | None]:
         snapshot = self._primary_quote(instrument.symbol, now)
         conversion = self._conversion(instrument, now)
         try:
@@ -396,6 +396,7 @@ class PaperBroker:
     def open_position(self, *, proposal: TradeProposal, instrument: InstrumentSpec,
                       approval: SupervisorApproval | None = None,
                       now: datetime | None = None) -> PaperPosition:
+        explicit_clock = now is not None
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             raise PaperExecutionRejected("broker clock must be timezone-aware")
@@ -492,13 +493,17 @@ class PaperBroker:
             )
         effective_proposal = replace(proposal, quantity=float(effective_quantity))
         if self._positions:
-            metrics = self.mark_to_market(now=current)
+            metrics = self.mark_to_market(now=current if explicit_clock else None)
         else:
             metrics = self._metrics_without_positions(current)
         self._block_if_halted(proposal.proposal_id, current)
 
         try:
-            snapshot, secondary_mid, conversion = self._market_inputs(instrument, current)
+            snapshot, secondary_mid, conversion = self._market_inputs(
+                instrument, current if explicit_clock else None
+            )
+            if not explicit_clock:
+                current = datetime.now(timezone.utc)
         except PaperExecutionRejected as exc:
             self.ledger.append("paper.proposal_rejected", {
                 "proposal_id": proposal.proposal_id,
@@ -693,10 +698,17 @@ class PaperBroker:
         position = self._positions.get(position_id)
         if position is None:
             raise PaperExecutionRejected("position not found")
+        explicit_clock = now is not None
         current = now or datetime.now(timezone.utc)
         try:
-            snapshot = self._primary_quote(position.instrument.symbol, current)
-            conversion = self._conversion(position.instrument, current)
+            snapshot = self._primary_quote(
+                position.instrument.symbol, current if explicit_clock else None
+            )
+            conversion = self._conversion(
+                position.instrument, current if explicit_clock else None
+            )
+            if not explicit_clock:
+                current = datetime.now(timezone.utc)
             return self._close_position_with_data(
                 position=position, snapshot=snapshot, conversion=conversion,
                 stop_triggered=stop_triggered, current=current,
@@ -712,6 +724,7 @@ class PaperBroker:
 
     @_state_locked
     def check_stops(self, *, now: datetime | None = None) -> list[PaperCloseResult]:
+        explicit_clock = now is not None
         current = now or datetime.now(timezone.utc)
         results = []
         quotes: dict[str, MarketSnapshot] = {}
@@ -719,8 +732,12 @@ class PaperBroker:
             symbol = position.instrument.symbol
             try:
                 if symbol not in quotes:
-                    quotes[symbol] = self._primary_quote(symbol, current)
+                    quotes[symbol] = self._primary_quote(
+                        symbol, current if explicit_clock else None
+                    )
                 snapshot = quotes[symbol]
+                if not explicit_clock:
+                    current = datetime.now(timezone.utc)
                 self.execution._validate(snapshot, position.instrument, current)
             except (MarketDataError, PaperExecutionRejected, ValueError):
                 continue
@@ -732,7 +749,11 @@ class PaperBroker:
                 else ask >= position.stop_loss
             )
             if triggered:
-                conversion = self._conversion(position.instrument, current)
+                conversion = self._conversion(
+                    position.instrument, current if explicit_clock else None
+                )
+                if not explicit_clock:
+                    current = datetime.now(timezone.utc)
                 results.append(self._close_position_with_data(
                     position=position, snapshot=snapshot, conversion=conversion,
                     stop_triggered=True, current=current,
@@ -741,6 +762,7 @@ class PaperBroker:
 
     @_state_locked
     def mark_to_market(self, *, now: datetime | None = None) -> PaperAccountMetrics:
+        explicit_clock = now is not None
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             raise PaperExecutionRejected("broker clock must be timezone-aware")
@@ -752,11 +774,15 @@ class PaperBroker:
         for position in self._positions.values():
             symbol = position.instrument.symbol
             if symbol not in quote_cache:
-                quote_cache[symbol] = self._primary_quote(symbol, current)
+                quote_cache[symbol] = self._primary_quote(
+                    symbol, current if explicit_clock else None
+                )
             if position.instrument.quote_currency not in conversion_cache:
                 conversion_cache[position.instrument.quote_currency] = self._conversion(
-                    position.instrument, current
+                    position.instrument, current if explicit_clock else None
                 )
+            if not explicit_clock:
+                current = datetime.now(timezone.utc)
             snapshot = quote_cache[symbol]
             conversion = conversion_cache[position.instrument.quote_currency]
             fill = self.execution.exit_fill(
