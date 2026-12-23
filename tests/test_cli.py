@@ -254,3 +254,32 @@ def test_backtest_cli_rejects_unknown_dataset_id_cleanly(tmp_path, monkeypatch, 
         cli.main()
     assert exc.value.code == 2
     assert '"invalid_backtest_input"' in capsys.readouterr().out
+
+
+def test_walk_forward_cli_reports_purged_fold_results(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    rows = ["timestamp,open,high,low,close,volume"]
+    for index in range(100):
+        opened = now - timedelta(hours=100 - index)
+        rows.append(f"{opened.isoformat()},1.1000,1.1001,1.0999,1.1000,100")
+    path = tmp_path / "walk-forward.csv"
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv",
+        ["bath", "walk-forward", "EURUSD", "--csv", str(path),
+         "--timeframe", "H1", "--price-type", "mid",
+         "--train-bars", "20", "--test-bars", "10",
+         "--purge-bars", "5", "--step-bars", "10",
+         "--fast", "2", "--slow", "3"],
+    )
+    cli.main()
+    result = json.loads(capsys.readouterr().out)
+    assert result["fold_count"] == 7
+    assert result["total_trades"] == 0
+    assert result["folds"][0]["test_start"] - result["folds"][0]["train_end"] == 5
+    assert result["research_only"] is True
+    assert result["live_execution"] is False
