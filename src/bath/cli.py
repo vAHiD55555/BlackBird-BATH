@@ -2,7 +2,7 @@ import argparse
 import json
 import sqlite3
 from pathlib import Path
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from .config import Settings, load_dotenv
 from .authority import SupervisorAuthority, SupervisorApprovalClient
@@ -147,7 +147,7 @@ def main():
                 commission_per_lot_round_turn=Decimal(args.commission_per_lot),
             )
             result = BacktestEngine(config).run(series, strategy)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, InvalidOperation) as exc:
             print(json.dumps({
                 "status": "invalid_backtest_input",
                 "reason": str(exc),
