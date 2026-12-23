@@ -100,7 +100,7 @@ def main():
     parser.add_argument("verify_pip_size", nargs="?")
     parser.add_argument("--csv", dest="csv_path")
     parser.add_argument("--ticks", dest="tick_csv_path")
-    parser.add_argument("--pip-size", default="0.0001")
+    parser.add_argument("--pip-size")
     parser.add_argument("--store", dest="store_path", default="data/history.sqlite3")
     parser.add_argument("--dataset-id")
     parser.add_argument("--timeframe", default="H1")
@@ -118,6 +118,11 @@ def main():
     parser.add_argument("--purge-bars", type=int, default=20)
     parser.add_argument("--step-bars", type=int)
     args = parser.parse_args()
+    normalized_symbol = (args.symbol or "").strip().upper().replace("/", "")
+    pip_size = pip_size or (
+        "0.01" if len(normalized_symbol) == 6 and normalized_symbol.endswith("JPY")
+        else "0.0001"
+    )
     if args.command in {"generate-supervisor-key", "generate-agent-token", "generate-broker-token"}:
         print(SupervisorAuthority.generate_secret())
         return
@@ -145,7 +150,7 @@ def main():
             if args.tick_csv_path:
                 series = DukascopyTickCsvProvider().load_candles(
                     args.tick_csv_path, symbol=args.symbol,
-                    timeframe=args.timeframe, pip_size=args.pip_size,
+                    timeframe=args.timeframe, pip_size=pip_size,
                 )
             else:
                 series = CsvCandleProvider().load(
@@ -189,7 +194,7 @@ def main():
             elif args.tick_csv_path:
                 series = DukascopyTickCsvProvider().load_candles(
                     args.tick_csv_path, symbol=args.symbol,
-                    timeframe=args.timeframe, pip_size=args.pip_size,
+                    timeframe=args.timeframe, pip_size=pip_size,
                 )
             else:
                 series = CsvCandleProvider().load(
@@ -198,12 +203,12 @@ def main():
                 )
             strategy_factory = lambda training: SmaCrossStrategy(
                 fast_period=args.fast, slow_period=args.slow,
-                stop_distance_pips=args.stop_pips, pip_size=args.pip_size,
+                stop_distance_pips=args.stop_pips, pip_size=pip_size,
             )
             config = BacktestConfig(
                 initial_equity=Decimal(args.initial_equity),
                 risk_per_trade=Decimal(args.risk_per_trade),
-                pip_size=Decimal(args.pip_size),
+                pip_size=Decimal(pip_size),
                 spread_pips=Decimal(args.spread_pips),
                 slippage_pips_per_side=Decimal(args.slippage_pips_per_side),
                 commission_per_lot_round_turn=Decimal(args.commission_per_lot),
@@ -229,6 +234,7 @@ def main():
             "symbol": series.symbol,
             "timeframe": series.timeframe,
             "source": series.source,
+            "pip_size": pip_size,
             "dataset_id": args.dataset_id,
             "fold_count": len(report.folds),
             "total_trades": report.total_trades,
@@ -270,7 +276,7 @@ def main():
             elif args.tick_csv_path:
                 series = DukascopyTickCsvProvider().load_candles(
                     args.tick_csv_path, symbol=args.symbol,
-                    timeframe=args.timeframe, pip_size=args.pip_size,
+                    timeframe=args.timeframe, pip_size=pip_size,
                 )
             else:
                 series = CsvCandleProvider().load(
@@ -281,12 +287,12 @@ def main():
                 fast_period=args.fast,
                 slow_period=args.slow,
                 stop_distance_pips=args.stop_pips,
-                pip_size=args.pip_size,
+                pip_size=pip_size,
             )
             config = BacktestConfig(
                 initial_equity=Decimal(args.initial_equity),
                 risk_per_trade=Decimal(args.risk_per_trade),
-                pip_size=Decimal(args.pip_size),
+                pip_size=Decimal(pip_size),
                 spread_pips=Decimal(args.spread_pips),
                 slippage_pips_per_side=Decimal(args.slippage_pips_per_side),
                 commission_per_lot_round_turn=Decimal(args.commission_per_lot),
@@ -306,6 +312,7 @@ def main():
             "symbol": series.symbol,
             "timeframe": series.timeframe,
             "price_type": series.price_type,
+            "pip_size": pip_size,
             "source": series.source,
             "dataset_id": args.dataset_id,
             "bar_count": len(series.candles),
