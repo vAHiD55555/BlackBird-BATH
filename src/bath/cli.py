@@ -186,7 +186,8 @@ def main():
             parser.error("history-check requires SYMBOL and --csv PATH")
         try:
             series = CsvCandleProvider().load(
-                args.csv_path, symbol=args.symbol, timeframe=args.timeframe
+                args.csv_path, symbol=args.symbol, timeframe=args.timeframe,
+                price_type=args.price_type,
             )
         except (OSError, ValueError) as exc:
             print(json.dumps({
