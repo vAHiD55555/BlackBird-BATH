@@ -479,3 +479,20 @@ def test_broker_retries_pending_supervisor_outcome_without_duplicate(tmp_path):
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_supervisor_scaled_quantity_rounds_down_to_lot_step(tmp_path):
+    instance = broker(tmp_path)
+    position = open_one(instance, proposal(quantity=0.03), risk_scale="0.5")
+    assert position.lots == Decimal("0.01")
+
+
+def test_supervisor_scaled_quantity_below_minimum_is_rejected_without_agent_penalty(tmp_path):
+    instance = broker(tmp_path)
+    item = proposal(quantity=0.01)
+    with pytest.raises(PaperExecutionRejected, match="below instrument minimum"):
+        open_one(instance, item, risk_scale="0.5")
+    assert instance.positions == {}
+    assert instance.ledger.read_all()[-1]["payload"]["reason"] == (
+        "supervisor_scaled_quantity_below_minimum_lot"
+    )
