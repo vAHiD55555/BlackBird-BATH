@@ -543,3 +543,36 @@ def test_supervisor_verifier_outage_does_not_report_agent_misconduct(tmp_path):
         event["event_type"] == "paper.supervisor_outcome_pending"
         for event in events
     )
+
+
+def test_supervisor_sync_recovers_outbox_gap_from_durable_source_event(tmp_path):
+    from bath.broker import sync_pending_supervisor_outcomes
+
+    ledger = EventLedger(str(tmp_path / "outbox-recovery.sqlite3"))
+    source_id = ledger.append("paper.proposal_rejected", {
+        "proposal_id": "recovery-proposal",
+        "agent_id": "trader-a",
+        "reason": "per_trade_risk_exceeded",
+        "supervisor_outcome": {
+            "success": False,
+            "critical": False,
+            "reason": "per_trade_risk_exceeded",
+        },
+    })
+
+    class Reporter:
+        def __init__(self):
+            self.calls = []
+
+        def report_outcome(self, agent_id, *, success, critical=False,
+                           reason="", report_id=None):
+            self.calls.append((agent_id, success, critical, reason, report_id))
+            return "PROBATION"
+
+    reporter = Reporter()
+    assert sync_pending_supervisor_outcomes(ledger, reporter) == 1
+    assert reporter.calls == [(
+        "trader-a", False, False, "per_trade_risk_exceeded", source_id
+    )]
+    assert sync_pending_supervisor_outcomes(ledger, reporter) == 0
+    assert len(reporter.calls) == 1
