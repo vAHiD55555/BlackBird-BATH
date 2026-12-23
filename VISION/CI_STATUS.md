@@ -1,23 +1,38 @@
 # CI status
 
 ## Latest verified run
-- GitHub Actions run 622.
-- Python 3.10: PASS — 199 tests passed.
-- Python 3.12: PASS — 199 tests passed.
-- Validated code commit: 938faeee18b02db78caba64348dac32ad5728be7.
-- Includes immutable content-addressed research storage, reproducible dataset-ID backtests and the full supervisor/tick-history path.
+- GitHub Actions push run 51432788334 and pull-request run 51432801325.
+- Validated commit: `cbe6535eb6d92e44e5e7530a682ed99ad35396f3`.
+- Python 3.10: PASS — 220 tests passed.
+- Python 3.12: PASS — 220 tests passed.
+- No live execution path is included or enabled.
 
-## Regressions found and corrected
-- Broker default verifier was loading the signing key; corrected to use the remote verifier client.
-- Probation success counts reset on failure; reviewed recovery resets history and requires evidence.
-- Global account-state blocks no longer count as agent misconduct; proposal-specific risk violations remain auditable.
-- Supervisor account guard fails closed on missing/corrupt ledger, stale/incomplete marks, latched circuit breaker, daily-loss/drawdown limits and excessive per-trade/aggregate exposure.
-- Pending outcome reports use stable IDs and can be retried without duplicate governance events; supervisor-sync provides manual reconciliation.
-- Paper broker and supervisor risk guard use the same configurable commission/slippage assumptions; supervisor adds a spread buffer.
-- Historical CSV ingestion rejects naive/future/duplicate/malformed bars and hides incomplete candles from strategy views.
-- Tick ingestion rejects crossed markets, out-of-order/future ticks and incomplete current bars; it derives average observed spread per completed bar.
-- Backtest requires explicit mid-price data, supports tick-derived variable spread, and executes signals on the next bar open with costs and gap-aware stops.
-- Research history is stored immutably by content hash; duplicate imports are idempotent and out-of-band content/metadata changes are detected.
+## Correctness and safety regressions addressed
+- Broker position admission, close, stop checks and mark-to-market are serialized with a re-entrant state lock.
+- Per-symbol stop checks continue when one symbol's quote or conversion is unavailable.
+- Supervisor transport outages are distinguished from invalid approvals and do not count as agent misconduct.
+- Scaled approval quantities are rounded down to the instrument lot step; below-minimum sizes are rejected without treating the agent as malicious.
+- Supervisor governance report-ID deduplication and state transitions are serialized; a committed outcome is replayed from the ledger if the following state-change append fails.
+- Account preflight rejects non-USD accounts until currency conversion is implemented there.
+- Instrument base/quote currencies must match the six-letter symbol; inverse conversion is validated before reciprocal calculation.
+- JPY pip-size defaults are pair-aware in research CLI; users can override explicitly.
+- Backtest maximum lot caps are applied before lot-step rounding.
+- Observed spread pip-size must match the backtest pip-size; the immutable store preserves per-candle source and spread units.
+- Candle intervals cannot overlap; early Unix epoch seconds and milliseconds are parsed.
+- Paper fill timestamps use the execution clock, not the quote-generation timestamp.
+- Loss circuit breakers are evaluated immediately after a position closes.
+- Explicit broker clocks are threaded into Forex policy checks; implicit live-provider calls validate against receipt-time clocks.
+- SQLite connections are explicitly closed; supervisor secret ignore rules and setup permissions are corrected.
+
+## Remaining material risks and work
+- The broker source-event to supervisor-outcome outbox still has a narrow crash window before a pending report is written. Durable source-event reconciliation is still needed.
+- Provider freshness and market reachability must be verified from the intended Termux/host runtime; no live provider certification is claimed.
+- Dukascopy downloader runtime, historical source provenance, incremental reconciliation and broker alignment remain unverified.
+- Backtests use aggregated OHLC bars; exact tick-level execution, bid/ask stop triggering, liquidity impact and partial fills are not implemented.
+- Cross-currency account risk in the independent supervisor, margin/leverage, financing and rollover remain incomplete.
+- The current walk-forward CLI evaluates a fixed SMA baseline across purged, non-overlapping test windows. Nested parameter optimization, portfolio-level evaluation and untouched final out-of-sample validation remain outstanding.
+- Automatic supervisor-sync scheduling, full LIMITED-state operations, model gateway and dashboard remain outstanding.
+- 220 passing tests establish code-level regression coverage only. They do not prove provider availability, operational reliability, strategy edge or profitability.
 
 ## Scope of verification
-The 199 tests cover configuration, Forex risk, policy, market-data parsing/divergence, ledger integrity, paper fills, broker persistence/replay, circuit-breaker latching, signed approvals, remote supervisor authentication, agent probation/quarantine/recovery, outcome reporting and idempotent retry, account-risk reconstruction, cost-aware risk checks, historical candle parsing, epoch timestamps, tick aggregation and validation, immutable history storage, hash/metadata tamper detection, reproducible dataset-ID backtests, no-lookahead visibility, data-gap reporting, variable-spread fills/costs/stops, walk-forward split boundaries, loopback/TLS constraints and CLI commands. They do not prove live provider availability, network reachability from the intended deployment environment, long-duration paper performance, or profitability.
+The suite covers configuration, Forex contract risk, policy, market-data parsing/divergence, ledger integrity, paper fills, broker persistence/replay, circuit-breaker latching, signed and remote supervisor approvals, agent probation/quarantine/recovery, idempotent outcomes, account-risk reconstruction, historical candle parsing, epoch timestamps, tick aggregation, immutable history storage, source/spread provenance, hash/metadata tamper detection, reproducible dataset-ID backtests, no-lookahead visibility, variable-spread fills/costs/stops, purged walk-forward windows, concurrency controls and CLI commands.
