@@ -16,8 +16,8 @@ def series(close="1.1005"):
         Candle(
             "EURUSD", "H1", START,
             Decimal("1.1000"), Decimal("1.1010"), Decimal("1.0990"),
-            Decimal(close), Decimal("100"), "unit-test",
-            spread_pips=Decimal("1.4"),
+            Decimal(close), Decimal("100"), "feed-a",
+            spread_pips=Decimal("1.4"), spread_pip_size=Decimal("0.0001"),
         ),
         Candle(
             "EURUSD", "H1", START + timedelta(hours=1),
