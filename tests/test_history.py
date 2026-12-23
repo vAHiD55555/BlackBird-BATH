@@ -101,3 +101,13 @@ def test_candle_series_counts_gaps_without_silently_filling_them():
     series = CandleSeries("EURUSD", "M1", bars, "test")
     assert series.gap_count == 2
     assert len(series.candles) == 2
+
+
+def test_candle_series_counts_irregular_gap_as_missing_data():
+    bars = (
+        Candle("EURUSD", "M1", NOW - timedelta(minutes=5),
+               Decimal("1.1"), Decimal("1.2"), Decimal("1.0"), Decimal("1.15")),
+        Candle("EURUSD", "M1", NOW - timedelta(minutes=3, seconds=30),
+               Decimal("1.15"), Decimal("1.2"), Decimal("1.1"), Decimal("1.18")),
+    )
+    assert CandleSeries("EURUSD", "M1", bars, "test").gap_count == 1
