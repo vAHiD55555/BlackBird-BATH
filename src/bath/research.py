@@ -137,6 +137,7 @@ class _OpenTrade:
     entry_mid: Decimal
     entry_fill: Decimal
     lots: Decimal
+    entry_spread_pips: Decimal
     bars_held: int = 0
 
 
@@ -147,12 +148,16 @@ class BacktestEngine:
         self.config = config or BacktestConfig()
         self.config.validate()
 
+    def _spread(self, bar: Candle) -> Decimal:
+        return bar.spread_pips if bar.spread_pips is not None else self.config.spread_pips
+
     def _lots(self, equity: Decimal, entry: Decimal,
-              stop: Decimal) -> Decimal:
+              stop: Decimal, entry_spread_pips: Decimal) -> Decimal:
         c = self.config
         distance = abs(entry - stop)
+        conservative_spread = max(entry_spread_pips, c.spread_pips)
         cost_buffer = (
-            c.spread_pips + Decimal("2") * c.slippage_pips_per_side
+            conservative_spread + Decimal("2") * c.slippage_pips_per_side
         ) * c.pip_size
         risk_per_lot = (
             (distance + cost_buffer) * c.contract_size
@@ -164,9 +169,11 @@ class BacktestEngine:
         lots = (raw / c.lot_step).to_integral_value(rounding=ROUND_DOWN) * c.lot_step
         return min(c.max_lot, lots) if lots >= c.min_lot else Decimal("0")
 
-    def _costs(self, lots: Decimal) -> tuple[Decimal, Decimal, Decimal]:
+    def _costs(self, lots: Decimal, entry_spread_pips: Decimal,
+               exit_spread_pips: Decimal) -> tuple[Decimal, Decimal, Decimal]:
         c = self.config
-        spread = c.spread_pips * c.pip_size * c.contract_size * lots
+        average_spread = (entry_spread_pips + exit_spread_pips) / Decimal("2")
+        spread = average_spread * c.pip_size * c.contract_size * lots
         slippage = (
             Decimal("2") * c.slippage_pips_per_side
             * c.pip_size * c.contract_size * lots
@@ -178,11 +185,14 @@ class BacktestEngine:
                reason: str) -> BacktestTrade:
         c = self.config
         direction = Decimal("1") if position.signal.side == Side.BUY else Decimal("-1")
-        half_spread = c.spread_pips * c.pip_size / Decimal("2")
+        exit_spread = self._spread(bar)
+        half_spread = exit_spread * c.pip_size / Decimal("2")
         slip = c.slippage_pips_per_side * c.pip_size
         exit_fill = mid_exit - direction * (half_spread + slip)
         gross = (mid_exit - position.entry_mid) * direction * c.contract_size * position.lots
-        spread, slippage, commission = self._costs(position.lots)
+        spread, slippage, commission = self._costs(
+            position.lots, position.entry_spread_pips, exit_spread
+        )
         net = gross - spread - slippage - commission
         return BacktestTrade(
             side=position.signal.side,
@@ -217,7 +227,9 @@ class BacktestEngine:
             return balance
         direction = Decimal("1") if position.signal.side == Side.BUY else Decimal("-1")
         gross = (bar.close - position.entry_mid) * direction * self.config.contract_size * position.lots
-        spread, slippage, commission = self._costs(position.lots)
+        spread, slippage, commission = self._costs(
+            position.lots, position.entry_spread_pips, self._spread(bar)
+        )
         return balance + gross - spread - slippage - commission
 
     def run(self, series: CandleSeries, strategy: Strategy) -> BacktestResult:
@@ -243,12 +255,15 @@ class BacktestEngine:
                         or (pending.side == Side.SELL and pending.stop_loss <= bar.open)):
                     pending = None
                 else:
-                    lots = self._lots(balance, bar.open, pending.stop_loss)
+                    entry_spread = self._spread(bar)
+                    lots = self._lots(balance, bar.open, pending.stop_loss, entry_spread)
                     if lots > 0:
-                        half_spread = self.config.spread_pips * self.config.pip_size / Decimal("2")
+                        half_spread = entry_spread * self.config.pip_size / Decimal("2")
                         slip = self.config.slippage_pips_per_side * self.config.pip_size
                         entry_fill = bar.open + direction * (half_spread + slip)
-                        position = _OpenTrade(pending, bar, bar.open, entry_fill, lots)
+                        position = _OpenTrade(
+                            pending, bar, bar.open, entry_fill, lots, entry_spread
+                        )
                     pending = None
 
             if position is not None:
