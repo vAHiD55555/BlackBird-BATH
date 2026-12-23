@@ -48,3 +48,11 @@ def test_marketdata_verify_requires_both_sources_and_returns_divergence(monkeypa
     result = cli.marketdata_verify("EURUSD", "0.0001")
     assert result["status"] == "verified"
     assert result["live_execution"] is False
+
+
+def test_generate_supervisor_key_command_prints_secret(monkeypatch, capsys):
+    import sys
+    monkeypatch.setattr(cli.SupervisorAuthority, "generate_secret", lambda: "generated-test-secret")
+    monkeypatch.setattr(sys, "argv", ["bath", "generate-supervisor-key"])
+    cli.main()
+    assert capsys.readouterr().out.strip() == "generated-test-secret"
