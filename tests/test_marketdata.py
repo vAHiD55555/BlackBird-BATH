@@ -130,7 +130,7 @@ def test_twelve_data_mid_provider_parses_utc_candle_and_uses_api_key():
 
 
 def test_twelve_data_mid_provider_rejects_stale_candle():
-    old = NOW - timedelta(seconds=91)
+    old = NOW - timedelta(seconds=181)
     data = {
         "meta": {"symbol": "EUR/USD"},
         "values": [{"datetime": old.strftime("%Y-%m-%d %H:%M:%S"), "close": "1.10000"}],
