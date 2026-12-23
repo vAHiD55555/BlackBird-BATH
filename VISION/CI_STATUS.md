@@ -1,19 +1,17 @@
 # CI status
 
 ## Latest verified run
-- GitHub Actions run 253.
-- Python 3.10: PASS — 97 tests passed.
-- Python 3.12: PASS — 97 tests passed.
-- Validated commit: 39026d7656cb07112fdf5c357409c434420c30db.
-- Includes automatic fresh mark-to-market before additional entries and persistent circuit-breaker checks.
+- GitHub Actions run 332.
+- Python 3.10: PASS — 126 tests passed.
+- Python 3.12: PASS — 126 tests passed.
+- Validated commit: b78f2a19993cd8e91ee247fe66b489b1b6daeec4.
+- Includes isolated supervisor signer/verifier, authenticated per-agent approval requests, deterministic review policy, remote broker verification, loopback-only service and HTTPS requirement for remote URLs.
 
 ## Regressions found and corrected
-- CI caught an unsupported TradeProposal audit field; removed and verified.
-- Broker fetches primary/secondary data through provider interfaces rather than accepting caller-supplied snapshots.
-- Missing Twelve Data credentials/provider fail closed and the rejection is audited.
-- Stop trigger and simulated fill use the same observed market quote.
-- Daily-loss/drawdown circuit breaker is persistent and blocks new entries.
-- Account/position public views are read-only.
+- Broker default verifier was still loading the signing key; corrected to use the remote verifier client.
+- Supervisor tests now require the configured review policy and valid-length agent credentials.
+- CLI now generates supervisor signing keys and per-agent bearer tokens separately.
+- Supervisor signing key is loaded only from the supervisor-specific `.env.supervisor` file; it is absent from the broker environment template.
 
 ## Scope of verification
-The 97 tests cover configuration, risk, policy, market-data parsing/divergence, ledger integrity, paper fills, stateful broker persistence/replay, stop monitoring, circuit-breaker latching and audited rejection paths. They do not prove live provider availability, data quality, network reachability from Iran, or long-duration paper performance.
+The 126 tests cover configuration, Forex risk, policy, market-data parsing/divergence, ledger integrity, paper fills, broker persistence/replay, circuit-breaker latching, signed approvals, remote supervisor authentication, freshness/symbol policy, replay protection, loopback/TLS constraints and CLI commands. They do not prove live provider availability, network reachability from the intended deployment environment, long-duration paper performance, or profitability.
