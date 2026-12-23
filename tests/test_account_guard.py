@@ -97,6 +97,7 @@ def test_supervisor_account_guard_rejects_incomplete_position_mark(tmp_path):
 
 
 def test_supervisor_account_guard_blocks_latched_circuit_breaker(tmp_path):
+    current = datetime.now(timezone.utc)
     ledger = initialized_ledger(tmp_path)
     ledger.append("paper.trading_halted", {"reason": "max_drawdown"})
     with pytest.raises(SupervisorApprovalError, match="circuit breaker"):
@@ -147,6 +148,7 @@ def test_supervisor_guard_includes_spread_slippage_and_commission_buffer(tmp_pat
 
 def test_global_account_state_block_does_not_penalize_agent(tmp_path):
     import threading
+    from dataclasses import replace
     from bath.authority import SupervisorAuthority, SupervisorApprovalClient
     from bath.governance import AgentState, SupervisorGovernance
     from bath.supervisor import SupervisorReviewPolicy, make_server
@@ -161,6 +163,7 @@ def test_global_account_state_block_does_not_penalize_agent(tmp_path):
         agent_tokens={"trader-a": token},
         governance=governance,
         account_guard=guard(ledger),
+        max_proposal_age_seconds=60,
     )
     server = make_server(SupervisorAuthority("test-supervisor-secret-at-least-32-bytes-long"),
                          port=0, review_policy=policy)
@@ -171,7 +174,7 @@ def test_global_account_state_block_does_not_penalize_agent(tmp_path):
             f"http://127.0.0.1:{server.server_address[1]}"
         )
         with pytest.raises(SupervisorApprovalError, match="circuit breaker"):
-            client.request_approval(proposal(), agent_token=token)
+            client.request_approval(replace(proposal(), created_at=current), agent_token=token)
         assert governance.state("trader-a") == AgentState.ACTIVE
         assert governance.history("trader-a") == ()
     finally:
