@@ -94,10 +94,13 @@ class PaperAccountRiskGuard:
                     f"paper circuit breaker is latched: {data.get('reason', 'unknown')}"
                 )
 
-        open_risk = sum(
-            (Decimal(position["risk_amount"]) for position in positions.values()),
-            Decimal("0"),
-        )
+        try:
+            open_risk = sum(
+                (Decimal(position["risk_amount"]) for position in positions.values()),
+                Decimal("0"),
+            )
+        except (KeyError, InvalidOperation, ValueError, TypeError) as exc:
+            raise SupervisorApprovalError("paper open-position risk is malformed") from exc
         if positions:
             if latest_mark is None:
                 raise SupervisorApprovalError("open positions have no verified account mark")
@@ -140,10 +143,15 @@ class PaperAccountRiskGuard:
             daily_loss = max(Decimal("0"), (day_start - equity) / day_start)
             drawdown = max(Decimal("0"), (high_watermark - equity) / high_watermark)
 
+        if not balance.is_finite() or balance <= 0:
+            raise SupervisorApprovalError("paper account balance is non-positive or invalid")
         if not equity.is_finite() or equity <= 0:
             raise SupervisorApprovalError("paper account equity is non-positive or invalid")
         if not open_risk.is_finite() or open_risk < 0:
             raise SupervisorApprovalError("paper open risk is invalid")
+        if (not daily_loss.is_finite() or not drawdown.is_finite()
+                or daily_loss < 0 or drawdown < 0):
+            raise SupervisorApprovalError("paper loss/drawdown metrics are invalid")
         if daily_loss >= self.daily_loss_limit:
             raise SupervisorApprovalError("paper daily-loss limit reached")
         if drawdown >= self.max_drawdown:
