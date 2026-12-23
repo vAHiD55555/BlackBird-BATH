@@ -24,7 +24,8 @@
 - Tick-to-bar spread reconstruction is available; separate bid-only/ask-only candle files are tagged and are not accepted as mid data.
 - Tick-to-bar OHLC execution remains approximate; full tick-level event execution and exact bid/ask stop triggering are not implemented.
 - Forex session calendar and explicit DST/holiday handling.
-- Persistent normalized candle store and incremental update/reconciliation.
+- Immutable content-addressed SQLite store for normalized candles; identical imports are idempotent and changed content creates a new dataset version.
+- Incremental provider refresh/reconciliation and source-file provenance hashing remain outstanding.
 - Strategy protocol, event-driven backtester, walk-forward validation and out-of-sample evaluation.
 - Data-quality reports with coverage, gaps, duplicate counts and source reconciliation.
 
@@ -44,6 +45,7 @@ Separate bid-only/ask-only candle files can be inspected with `history-check`, b
 Source documentation: https://www.dukascopy-node.app/download-free-forex-tick-data
 
 ## Next steps
+0. Add incremental import/reconciliation and source-file provenance hashes to the immutable dataset store.
 1. Add a provider-neutral historical data interface and one verifiable free-source adapter.
 2. Persist normalized candles and data provenance without silently overwriting prior versions.
 3. Build a no-lookahead event-driven backtester with spread, slippage, commission and stop-gap modelling.
