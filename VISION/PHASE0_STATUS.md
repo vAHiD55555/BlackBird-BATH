@@ -38,7 +38,7 @@ See [PHASE1B_MARKET_DATA.md](PHASE1B_MARKET_DATA.md).
 See [PHASE1C_LEDGER.md](PHASE1C_LEDGER.md).
 
 ## Verification
-Latest CI matrix: **61 tests passed on Python 3.10 and 61 tests passed on Python 3.12**. See [CI_STATUS.md](CI_STATUS.md).
+Latest CI matrix: **73 tests passed on Python 3.10 and 73 tests passed on Python 3.12**. See [CI_STATUS.md](CI_STATUS.md).
 
 ## Not implemented
 - Independently validated primary/secondary live market data and divergence monitoring.
