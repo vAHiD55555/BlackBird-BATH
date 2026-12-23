@@ -498,6 +498,7 @@ class PaperBroker:
             slippage_pips_per_side=str(self.slippage),
             commission_per_lot_round_turn_account=str(self.commission),
             supervisor_available=True,
+            now=current,
         )
         if not decision.approved:
             self.ledger.append("paper.proposal_rejected", {
