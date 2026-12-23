@@ -206,6 +206,7 @@ def make_server(authority: SupervisorAuthority, host: str = "127.0.0.1",
                         success=data["success"],
                         critical=data.get("critical", False),
                         reason=str(data.get("reason", "")),
+                        report_id=data.get("report_id"),
                     )
                     self._reply(200, {"ok": True, "state": state.value})
                     return
