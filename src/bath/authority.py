@@ -81,6 +81,10 @@ class SupervisorAuthority:
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             raise SupervisorApprovalError("supervisor clock must be timezone-aware")
+        try:
+            proposal.validate()
+        except (ValueError, TypeError) as exc:
+            raise SupervisorApprovalError("proposal is invalid") from exc
         if not isinstance(approved, bool):
             raise SupervisorApprovalError("approved must be a boolean")
         reviewer = reviewer_id.strip()
@@ -113,6 +117,16 @@ class SupervisorAuthority:
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             raise SupervisorApprovalError("broker clock must be timezone-aware")
+        try:
+            proposal.validate()
+            if not isinstance(approval, SupervisorApproval):
+                raise TypeError("approval must be SupervisorApproval")
+            if not isinstance(approval.reviewer_id, str) or not approval.reviewer_id.strip():
+                raise TypeError("reviewer_id must be non-empty text")
+            if not isinstance(approval.signature, str) or not isinstance(approval.nonce, str):
+                raise TypeError("signature and nonce must be text")
+        except (ValueError, TypeError) as exc:
+            raise SupervisorApprovalError("approval or proposal is malformed") from exc
         fields = {
             "proposal_id": approval.proposal_id,
             "agent_id": approval.agent_id,
