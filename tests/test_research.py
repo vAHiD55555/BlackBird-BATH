@@ -277,7 +277,7 @@ def test_backtest_lot_cap_is_rounded_down_to_valid_lot_step():
 
 
 def test_backtest_rejects_observed_spread_with_mismatched_pip_unit():
-    bars = list(standard_bars())
+    bars = list(standard_bars().candles)
     bars[1] = Candle(
         bars[1].symbol, bars[1].timeframe, bars[1].open_time,
         bars[1].open, bars[1].high, bars[1].low, bars[1].close,
