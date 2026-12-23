@@ -46,7 +46,7 @@ def proposal_fingerprint(proposal: TradeProposal) -> str:
 
 
 class SupervisorAuthority:
-    """HMAC verifier/issuer. Keep the key only in the supervisor/broker runtime."""
+    """HMAC signer/verifier. Load the key only in the isolated supervisor process."""
 
     def __init__(self, secret: str | bytes):
         self._secret = secret.encode("utf-8") if isinstance(secret, str) else bytes(secret)
@@ -176,6 +176,8 @@ class SupervisorApprovalClient:
         parsed = urlparse(base_url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             raise ValueError("supervisor URL must be an absolute HTTP(S) URL")
+        if parsed.scheme == "http" and parsed.hostname not in {"127.0.0.1", "::1", "localhost"}:
+            raise ValueError("non-loopback supervisor URLs require HTTPS")
         if not 0.1 <= timeout_seconds <= 10:
             raise ValueError("supervisor timeout must be between 0.1 and 10 seconds")
         self.base_url = base_url.rstrip("/")
