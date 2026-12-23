@@ -2,6 +2,7 @@
 
 ## Implemented
 - Offline CSV ingestion using only the Python standard library.
+- Dukascopy tick CSV adapter parses Unix-millisecond bid/ask ticks and aggregates them into UTC mid OHLC bars with average observed spread per bar.
 - Supported initial timeframes: M1, M5, M15, M30, H1, H4 and D1.
 - Required columns: timestamp, open, high, low, close; volume is optional.
 - Timestamps may be ISO-8601 with an explicit timezone or Unix epoch seconds/milliseconds; all are normalized to UTC.
@@ -20,8 +21,8 @@
 
 ## Not implemented yet
 - Verified historical source adapters and data provenance checks.
-- Bid/ask candle merge with per-bar spread reconstruction; the current fixed-spread backtester accepts only explicitly declared mid-price candles.
-- Bid/ask or spread history and realistic candle-level execution.
+- Tick-to-bar spread reconstruction is available; separate bid-only/ask-only candle files are tagged and are not accepted as mid data.
+- Tick-to-bar OHLC execution remains approximate; full tick-level event execution and exact bid/ask stop triggering are not implemented.
 - Forex session calendar and explicit DST/holiday handling.
 - Persistent normalized candle store and incremental update/reconciliation.
 - Strategy protocol, event-driven backtester, walk-forward validation and out-of-sample evaluation.
@@ -32,9 +33,13 @@ Dukascopy's public historical data can be downloaded through the independent ope
 
 Example from a Termux shell with Node/npm available:
 ```bash
-npx dukascopy-node -i eurusd -from 2023-01-01 -to 2023-02-01 -t h1 -p bid -f csv -v --retries 3 --cache
+npx dukascopy-node -i eurusd -from 2023-01-01 -to 2023-01-02 -t tick -f csv -v --retries 3 --cache
 ```
-Then inspect it with `bath history-check EURUSD --csv <downloaded-file> --timeframe H1 --price-type bid`. The current backtester will reject this bid-only series until bid/ask merge and variable-spread execution are implemented.
+Tick files contain both bid and ask prices with Unix-millisecond UTC timestamps. Start with one day because tick files can be large. Aggregate them into H1 mid bars and backtest with:
+```bash
+bath backtest EURUSD --ticks ./download/eurusd-tick-2023-01-01-2023-01-02.csv --timeframe H1 --pip-size 0.0001
+```
+Separate bid-only/ask-only candle files can be inspected with `history-check`, but the fixed-spread backtester will not accept them as mid prices.
 
 Source documentation: https://www.dukascopy-node.app/download-free-forex-tick-data
 
