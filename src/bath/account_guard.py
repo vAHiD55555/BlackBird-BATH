@@ -101,28 +101,35 @@ class PaperAccountRiskGuard:
         )
         if initialized is None:
             raise SupervisorAccountStateError("paper account is not initialized")
-        if initialized.get("account_currency", "").upper() != self.account_currency:
+        if str(initialized.get("account_currency", "")).upper() != self.account_currency:
             raise SupervisorAccountStateError("paper account currency mismatch")
 
         positions: dict[str, dict] = {}
-        balance = Decimal(initialized["initial_equity"])
         latest_mark = None
-        for event in events:
-            kind = event["event_type"]
-            data = event["payload"]
-            if kind == "paper.position_opened":
-                positions[data["position_id"]] = data
-                balance = Decimal(data["balance_after"])
-            elif kind == "paper.position_closed":
-                positions.pop(data["position_id"], None)
-                balance = Decimal(data["balance_after"])
-            elif kind == "paper.account_marked":
-                latest_mark = data
-                balance = Decimal(data["balance"])
-            elif kind == "paper.trading_halted":
-                raise SupervisorAccountStateError(
-                    f"paper circuit breaker is latched: {data.get('reason', 'unknown')}"
-                )
+        try:
+            balance = Decimal(initialized["initial_equity"])
+            if not balance.is_finite() or balance <= 0:
+                raise ValueError("invalid initial equity")
+            for event in events:
+                kind = event["event_type"]
+                data = event["payload"]
+                if kind == "paper.position_opened":
+                    positions[data["position_id"]] = data
+                    balance = Decimal(data["balance_after"])
+                elif kind == "paper.position_closed":
+                    positions.pop(data["position_id"], None)
+                    balance = Decimal(data["balance_after"])
+                elif kind == "paper.account_marked":
+                    latest_mark = data
+                    balance = Decimal(data["balance"])
+                elif kind == "paper.trading_halted":
+                    raise SupervisorAccountStateError(
+                        f"paper circuit breaker is latched: {data.get('reason', 'unknown')}"
+                    )
+        except SupervisorAccountStateError:
+            raise
+        except (KeyError, InvalidOperation, ValueError, TypeError) as exc:
+            raise SupervisorAccountStateError("paper account ledger fields are malformed") from exc
 
         try:
             open_risk = sum(
