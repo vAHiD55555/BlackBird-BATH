@@ -25,6 +25,10 @@ class MarketDataProvider(Protocol):
                        *, now: datetime | None = None) -> ConversionRate: ...
 
 
+class MarketMidProvider(Protocol):
+    def get_mid(self, symbol: str, *, now: datetime | None = None) -> "MarketMidSnapshot": ...
+
+
 class MarketDataError(RuntimeError):
     """The provider did not return a usable, fresh quote."""
 
