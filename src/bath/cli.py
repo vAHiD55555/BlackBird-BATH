@@ -4,7 +4,7 @@ import sqlite3
 from pathlib import Path
 
 from .config import Settings, load_dotenv
-from .authority import SupervisorAuthority
+from .authority import SupervisorAuthority\nfrom .supervisor import serve as serve_supervisor
 from .marketdata import (
     BiQuoteProvider, DataQualityGate, MarketDataError, TwelveDataMidProvider,
 )
@@ -58,7 +58,7 @@ def marketdata_verify(symbol: str, pip_size: str) -> dict:
 def main():
     parser = argparse.ArgumentParser(prog="bath")
     parser.add_argument(
-        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key"]
+        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "supervisor-serve"]
     )
     parser.add_argument("symbol", nargs="?")
     parser.add_argument("pip_size", nargs="?")
