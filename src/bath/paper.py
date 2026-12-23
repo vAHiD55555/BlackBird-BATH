@@ -78,6 +78,8 @@ class PaperExecutionModel:
                   now: datetime | None = None) -> PaperFill:
         bid, ask, _ = self._validate(snapshot, instrument, now)
         stop = dec(stop_loss, "stop_loss")
+        if stop <= 0:
+            raise ValueError("stop_loss must be positive")
         tick = dec(instrument.tick_size, "tick_size")
         if (stop / tick) != (stop / tick).to_integral_value():
             raise ValueError("stop_loss is not aligned to instrument tick size")
@@ -102,6 +104,8 @@ class PaperExecutionModel:
         entry = dec(entry_price, "entry_price")
         exit_ = dec(exit_price, "exit_price")
         quantity = dec(lots, "lots")
+        if entry <= 0 or exit_ <= 0:
+            raise ValueError("entry and exit prices must be positive")
         if quantity < dec(instrument.min_lot, "min_lot"):
             raise ValueError("lots below minimum")
         step = dec(instrument.lot_step, "lot_step")
