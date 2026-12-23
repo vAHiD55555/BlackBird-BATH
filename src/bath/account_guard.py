@@ -162,23 +162,29 @@ class PaperAccountRiskGuard:
         else:
             equity = balance
             day_key = current.date().isoformat()
-            if latest_mark is None:
-                initial_equity = Decimal(initialized["initial_equity"])
-                high_watermark = initial_equity
-                day_start = (
-                    initial_equity
-                    if initialized.get("day_key") == day_key else balance
-                )
-            else:
-                high_watermark = max(
-                    Decimal(latest_mark.get("high_watermark", balance)), balance
-                )
-                day_start = (
-                    Decimal(latest_mark.get("day_start_equity", balance))
-                    if latest_mark.get("day_key") == day_key else balance
-                )
-            daily_loss = max(Decimal("0"), (day_start - equity) / day_start)
-            drawdown = max(Decimal("0"), (high_watermark - equity) / high_watermark)
+            try:
+                if latest_mark is None:
+                    initial_equity = Decimal(initialized["initial_equity"])
+                    high_watermark = initial_equity
+                    day_start = (
+                        initial_equity
+                        if initialized.get("day_key") == day_key else balance
+                    )
+                else:
+                    high_watermark = max(
+                        Decimal(latest_mark.get("high_watermark", balance)), balance
+                    )
+                    day_start = (
+                        Decimal(latest_mark.get("day_start_equity", balance))
+                        if latest_mark.get("day_key") == day_key else balance
+                    )
+                if (not high_watermark.is_finite() or high_watermark <= 0
+                        or not day_start.is_finite() or day_start <= 0):
+                    raise ValueError("invalid daily/high-watermark baseline")
+                daily_loss = max(Decimal("0"), (day_start - equity) / day_start)
+                drawdown = max(Decimal("0"), (high_watermark - equity) / high_watermark)
+            except (InvalidOperation, ValueError, TypeError) as exc:
+                raise SupervisorAccountStateError("paper account baseline metrics are malformed") from exc
 
         if not balance.is_finite() or balance <= 0:
             raise SupervisorAccountStateError("paper account balance is non-positive or invalid")
