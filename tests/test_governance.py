@@ -93,3 +93,21 @@ def test_probation_success_counter_resets_after_failure(tmp_path):
     assert g.state("trader-a") == AgentState.PROBATION
     g.record_outcome("trader-a", success=True)
     assert g.state("trader-a") == AgentState.ACTIVE
+
+
+def test_outcome_report_id_is_idempotent_and_bound_to_agent(tmp_path):
+    g = governance(tmp_path)
+    g.register_agent("trader-a")
+    g.register_agent("trader-b")
+    first = g.record_outcome(
+        "trader-a", success=False, report_id="stable-report-1"
+    )
+    duplicate = g.record_outcome(
+        "trader-a", success=False, report_id="stable-report-1"
+    )
+    assert first == duplicate == AgentState.PROBATION
+    assert g.history("trader-a") == (False,)
+    with pytest.raises(ValueError, match="another agent"):
+        g.record_outcome(
+            "trader-b", success=False, report_id="stable-report-1"
+        )
