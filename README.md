@@ -1,15 +1,16 @@
 # BlackBird Autonomous Trading Harness (BATH)
 
-**Foundation and paper-only research framework — not a trading system yet.**
+**Paper-only Forex research harness. Not a live trading system.**
 
-BATH is a model-agnostic Forex research harness. The current code provides deterministic configuration and policy checks, contract-aware Forex risk calculation, a strict market-data adapter candidate, and a tamper-evident event ledger.
+BATH is a model-agnostic, deterministic-first framework. AI/model output is treated as an untrusted proposal and cannot bypass the policy gate.
 
 ## Safety boundary
-- Paper/research only. No live broker integration or order execution exists.
-- AI/model output is untrusted and cannot bypass deterministic policy.
-- Missing, stale, future-dated, closed-market or malformed data fails closed.
-- The generic policy path cannot approve a Forex proposal without explicit contract/account metadata.
+- No live broker integration, API order endpoint, or live execution path exists.
+- Forex policy requires explicit instrument/account metadata and independent primary/secondary data.
+- Missing, stale, future-dated, closed-market, malformed or divergent data fails closed.
+- The stateful broker is paper-only and records every accepted/rejected proposal and fill in the hash-chained ledger.
 - BiQuote is an unapproved provider candidate; live reachability and quality have not been certified.
+- Twelve Data Basic is used only as a delayed mid-price cross-check, never as an executable bid/ask quote.
 
 ## Quick start (Termux / Linux)
 ```bash
@@ -22,9 +23,14 @@ pytest -q
 bath health
 ```
 
-Read-only market-data connectivity check (no orders):
+Read-only primary quote check:
 ```bash
 bath marketdata-check EURUSD
+```
+
+Optional two-source check (requires a Twelve Data API key in local .env):
+```bash
+bath marketdata-verify EURUSD 0.0001
 ```
 
 If editable installation is inconvenient:
@@ -34,22 +40,24 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 ```
 
 ## Implemented
-- Environment-based configuration with validation, including non-finite value rejection.
+- Environment configuration and standard-library .env loading; process environment takes precedence.
 - Typed trade proposal and market snapshot models.
-- Decimal-based Forex contract risk calculation with explicit instrument/account metadata.
-- BUY/SELL executable quote handling, pip/tick/lot-step validation, conservative currency conversion, slippage and account-currency commission.
-- Deterministic Forex policy integration and fail-closed legacy policy path.
-- Provider-neutral market-data protocol, strict BiQuote REST adapter candidate, and optional Twelve Data mid-price cross-check.\n- Deterministic divergence gate requires independent sources before Forex policy approval.
-- Read-only market-data connectivity check.
-- SQLite immutable, hash-chained event ledger with tamper detection and append lockout.
-- Unit tests and GitHub Actions matrix for Python 3.10 and 3.12.
+- Decimal Forex contract risk with explicit pip/tick/lot-step metadata.
+- Adverse-side conversion for stop-loss liabilities, signed PnL conversion, slippage and commission.
+- Deterministic Forex policy gate requiring independent market-data confirmation.
+- BiQuote bid/ask adapter candidate and Twelve Data 1-minute mid-price cross-check.
+- Data freshness, timestamp alignment and divergence gate.
+- SQLite immutable SHA-256 hash-chained event ledger with tamper detection and append lockout.
+- Deterministic paper fill model for market entry/exit, gap-aware stops and PnL.
+- Stateful paper broker with event replay, account balance/equity, open positions, mark-to-market, daily loss, drawdown, stop monitoring and audited rejections.
+- Read-only market-data check and verification CLI commands.
 
 ## Not implemented yet
-- Independently validated primary/secondary live market-data sources and divergence monitoring.
-- Historical data ingestion and Forex strategy logic.
-- Deterministic paper broker, margin, financing/swap, gaps and partial-fill modelling.
-- Agent authority/supervisor state machine, model gateway and dashboard.
+- Live provider reachability/quality validation from the intended Android/Termux or hosting environment.
+- Historical candle ingestion and tested Forex strategies.
+- Margin, leverage, financing/swap, rollover, partial fills and liquidity impact.
+- Autonomous scheduling, agent authority/supervisor state machine, model gateway and dashboard.
 - Live execution is excluded from v1.
 
-## Design rule
-Do not connect a paper execution adapter until market data, risk, ledger and fill simulation are independently tested. Never place secrets in Git; use local environment variables and keep `.env.example` secret-free.
+## Important
+The paper broker is a library component, not an unattended trading service yet. Do not start autonomous paper operation until both data sources are validated from the deployment runtime, the remaining execution costs are modelled, and the strategy passes out-of-sample and walk-forward evaluation. Never commit secrets; keep .env local and .env.example secret-free.
