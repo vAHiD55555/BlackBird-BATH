@@ -675,7 +675,11 @@ class PaperBroker:
         )
         balance_after = self._balance + pnl_account - exit_commission
         net_trade_pnl = pnl_account - position.entry_commission - exit_commission
-        self.ledger.append("paper.position_closed", {
+        event_id = self.ledger.append("paper.position_closed", {
+            "supervisor_outcome": {
+                "success": True, "critical": False,
+                "reason": f"paper execution closed: {fill.reason}",
+            },
             "position_id": position.position_id,
             "proposal_id": position.proposal_id,
             "agent_id": position.agent_id,
@@ -713,6 +717,7 @@ class PaperBroker:
         self._report_supervisor_outcome(
             position.agent_id, success=True,
             reason=f"paper execution closed: {fill.reason}",
+            report_id=event_id,
         )
         return PaperCloseResult(
             position.position_id, fill, pnl_quote, pnl_account,
