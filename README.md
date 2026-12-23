@@ -27,6 +27,9 @@ pytest -q
 
 # Start this in a separate terminal/process (supervisor-only environment):
 bath supervisor-serve
+
+# Run from the broker environment to reconcile any reports queued during an outage:
+bath supervisor-sync
 bath health
 ```
 
@@ -61,7 +64,7 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - Separate loopback supervisor process: broker has no signing key; per-agent bearer token authenticates review requests.
 - Deterministic supervisor gate checks agent identity, symbol allowlist and proposal freshness; approvals are signed by the supervisor process.
 - Persistent agent governance ledger with ACTIVE/PROBATION/QUARANTINED/DISABLED transitions and reviewed recovery; probation reduces approved size.
-- Idempotent supervisor outcome reporting with stable report IDs; pending broker reports can be retried through `PaperBroker.sync_pending_supervisor_outcomes()`.
+- Idempotent supervisor outcome reporting with stable report IDs; pending broker reports can be retried through `PaperBroker.sync_pending_supervisor_outcomes()` or `bath supervisor-sync`.
 - Independent supervisor account-risk preflight against the broker ledger, including fresh open-position marks, per-trade/aggregate risk, spread/slippage/commission buffers, daily loss, drawdown and circuit-breaker state.
 - Read-only market-data check and verification CLI commands.
 
@@ -69,7 +72,7 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - Live provider reachability/quality validation from the intended Android/Termux or hosting environment.
 - Historical candle ingestion and tested Forex strategies.
 - Margin, leverage, financing/swap, rollover, partial fills and liquidity impact.
-- Automatic scheduled retries for pending reports, LIMITED-state operations, cross-currency account risk, margin/leverage and financing models.
+- Automatic scheduling of `bath supervisor-sync`, LIMITED-state operations, cross-currency account risk, margin/leverage and financing models.
 - Autonomous scheduling, model gateway and dashboard.
 - Live execution is excluded from v1.
 
