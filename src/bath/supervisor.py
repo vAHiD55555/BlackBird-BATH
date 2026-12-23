@@ -275,6 +275,7 @@ def make_server(authority: SupervisorAuthority, host: str = "127.0.0.1",
 
 def serve(host: str | None = None, port: int | None = None) -> None:
     load_dotenv(".env.supervisor")
+    load_dotenv(".env")
     authority = SupervisorAuthority.from_env()
     governance = SupervisorGovernance(
         EventLedger(os.getenv("BATH_SUPERVISOR_DB_PATH", "data/supervisor.sqlite3"))
@@ -284,9 +285,9 @@ def serve(host: str | None = None, port: int | None = None) -> None:
         account_currency=os.getenv("BATH_SUPERVISOR_ACCOUNT_CURRENCY", "USD"),
         contract_size=os.getenv("BATH_SUPERVISOR_CONTRACT_SIZE", "100000"),
         pip_size=os.getenv("BATH_SUPERVISOR_PIP_SIZE", "0.0001"),
-        slippage_pips_per_side=os.getenv("BATH_SUPERVISOR_SLIPPAGE_PIPS_PER_SIDE", "0.5"),
+        slippage_pips_per_side=os.getenv("BATH_PAPER_SLIPPAGE_PIPS_PER_SIDE", "0.5"),
         max_spread_pips=os.getenv("BATH_SUPERVISOR_MAX_SPREAD_PIPS", "2"),
-        commission_per_lot_round_turn=os.getenv("BATH_SUPERVISOR_COMMISSION_PER_LOT", "7"),
+        commission_per_lot_round_turn=os.getenv("BATH_PAPER_COMMISSION_PER_LOT_ROUND_TURN", "7"),
         risk_per_trade=os.getenv("BATH_SUPERVISOR_RISK_PER_TRADE", "0.0025"),
         max_open_risk=os.getenv("BATH_SUPERVISOR_MAX_OPEN_RISK", "0.01"),
         daily_loss_limit=os.getenv("BATH_SUPERVISOR_DAILY_LOSS_LIMIT", "0.01"),
