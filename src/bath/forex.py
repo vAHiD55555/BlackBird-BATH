@@ -141,10 +141,10 @@ class ForexRiskCalculator:
         ask = dec(conversion.ask, "conversion ask")
         # Stop-loss risk is a quote-currency liability; use the adverse conversion side.
         if source == quote and destination == target:
-            return bid
+            return ask
         # Inverse pair: the adverse liability conversion is the reciprocal of bid.
         if source == target and destination == quote:
-            return Decimal("1") / ask
+            return Decimal("1") / bid
         raise ValueError("conversion rate does not connect quote and account currencies")
 
     def calculate(self, *, instrument: InstrumentSpec, account: AccountSpec,
