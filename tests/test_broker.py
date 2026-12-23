@@ -420,3 +420,56 @@ def test_paper_broker_uses_configured_cost_defaults(tmp_path, monkeypatch):
     )
     assert instance.commission == Decimal("8")
     assert instance.slippage == Decimal("0.7")
+
+
+def test_broker_retries_pending_supervisor_outcome_without_duplicate(tmp_path):
+    import threading
+    from bath.authority import SupervisorApprovalClient
+    from bath.governance import AgentState, SupervisorGovernance
+    from bath.supervisor import SupervisorReviewPolicy, make_server
+
+    agent_token = "agent-token-at-least-32-bytes-long"
+    broker_token = "broker-report-token-at-least-32-bytes-long"
+    governance = SupervisorGovernance(
+        EventLedger(str(tmp_path / "governance.sqlite3"))
+    )
+    policy = SupervisorReviewPolicy(
+        agent_tokens={"trader-a": agent_token}, governance=governance,
+    )
+    client = SupervisorApprovalClient(
+        "http://127.0.0.1:1", timeout_seconds=0.1, broker_token=broker_token,
+    )
+    instance = PaperBroker(
+        ledger=EventLedger(str(tmp_path / "paper.sqlite3")),
+        settings=Settings(),
+        account=AccountSpec("USD"),
+        primary_provider=FakePrimaryProvider(),
+        secondary_provider=FakeSecondaryProvider(),
+        supervisor_authority=client,
+    )
+    instance._report_supervisor_outcome(
+        "trader-a", success=False, reason="policy rejection"
+    )
+    pending = [
+        e for e in instance.ledger.read_all()
+        if e["event_type"] == "paper.supervisor_outcome_pending"
+    ]
+    assert len(pending) == 1
+
+    server = make_server(
+        SupervisorAuthority(SECRET), port=0, review_policy=policy,
+        broker_token=broker_token,
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client.base_url = f"http://127.0.0.1:{server.server_address[1]}"
+        assert instance.sync_pending_supervisor_outcomes() == 1
+        assert governance.history("trader-a") == (False,)
+        assert governance.state("trader-a") == AgentState.PROBATION
+        assert instance.sync_pending_supervisor_outcomes() == 0
+        assert governance.history("trader-a") == (False,)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
