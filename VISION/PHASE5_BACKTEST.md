@@ -10,7 +10,9 @@
 - Stop-loss gap-through handling fills at the adverse bar open when the market gaps beyond the stop.
 - Time exits and deterministic end-of-data liquidation.
 - Equity curve, net/gross PnL, costs, win rate, profit factor and maximum drawdown.
-- Walk-forward fold planner supports a purge gap between training and test windows.
+- Walk-forward fold planner and evaluator use a purge gap between training and test windows.
+- Each strategy factory receives only its fold training slice; the backtest engine starts trading at the isolated test window while exposing only bars closed up to each decision.
+- The CLI reports per-fold results and a zero-return no-trade baseline; this is a basic evaluator, not nested validation or parameter optimization.
 - Backtests can load an immutable content-addressed dataset ID from the SQLite history store, making repeated runs use the same normalized candle snapshot.
 - SMA crossover exists only as a transparent research baseline; it is not approved for paper deployment and makes no profitability claim.
 
@@ -33,7 +35,7 @@
 - Bid/ask merge with time-varying spread reconstruction and execution on observed bid/ask sides.
 - Financing/swap, rollover, margin/leverage, partial fills and liquidity impact.
 - Multi-position portfolio and correlated exposure simulation.
-- Parameter search with strict nested walk-forward validation.
+- Parameter search with strict nested walk-forward validation and untouched final out-of-sample evaluation.
 - Strategy performance reports with confidence intervals and benchmark comparisons.
 - Production historical source adapters and provenance validation.
 
@@ -41,5 +43,5 @@
 1. Add a verified free historical provider adapter and provenance metadata.
 2. Add real bid/ask or spread history and explicit session/DST calendars.
 3. Add portfolio-level exposure, financing and margin models before multi-position simulation.
-4. Run nested walk-forward and untouched out-of-sample evaluation against a no-trade baseline.
+4. Extend the basic purged evaluator into nested walk-forward and untouched final out-of-sample evaluation against a no-trade baseline.
 5. Keep all strategies in research-only status until independent review accepts the evidence.
