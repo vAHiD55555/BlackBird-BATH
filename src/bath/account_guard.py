@@ -22,12 +22,24 @@ class PaperAccountRiskGuard:
     """Reconstructs current paper exposure from the broker's immutable event ledger."""
 
     def __init__(self, ledger: EventLedger, *, account_currency: str = "USD",
-                 contract_size: str = "100000", risk_per_trade: str = "0.0025",
+                 contract_size: str = "100000", pip_size: str = "0.0001",
+                 slippage_pips_per_side: str = "0.5",
+                 max_spread_pips: str = "2",
+                 commission_per_lot_round_turn: str = "7",
+                 risk_per_trade: str = "0.0025",
                  max_open_risk: str = "0.01", daily_loss_limit: str = "0.01",
                  max_drawdown: str = "0.05", max_mark_age_seconds: int = 20):
         self.ledger = ledger
         self.account_currency = account_currency.strip().upper()
         self.contract_size = self._positive(contract_size, "contract_size")
+        self.pip_size = self._positive(pip_size, "pip_size")
+        self.slippage_pips_per_side = self._nonnegative(
+            slippage_pips_per_side, "slippage_pips_per_side"
+        )
+        self.max_spread_pips = self._nonnegative(max_spread_pips, "max_spread_pips")
+        self.commission_per_lot_round_turn = self._nonnegative(
+            commission_per_lot_round_turn, "commission_per_lot_round_turn"
+        )
         self.risk_per_trade = self._fraction(risk_per_trade, "risk_per_trade")
         self.max_open_risk = self._fraction(max_open_risk, "max_open_risk")
         self.daily_loss_limit = self._fraction(daily_loss_limit, "daily_loss_limit")
@@ -48,6 +60,16 @@ class PaperAccountRiskGuard:
             raise ValueError(f"{name} must be a decimal") from exc
         if not number.is_finite() or number <= 0:
             raise ValueError(f"{name} must be finite and positive")
+        return number
+
+    @staticmethod
+    def _nonnegative(value: str, name: str) -> Decimal:
+        try:
+            number = Decimal(str(value))
+        except (InvalidOperation, ValueError, TypeError) as exc:
+            raise ValueError(f"{name} must be a decimal") from exc
+        if not number.is_finite() or number < 0:
+            raise ValueError(f"{name} must be finite and non-negative")
         return number
 
     @classmethod
@@ -179,7 +201,13 @@ class PaperAccountRiskGuard:
             raise SupervisorApprovalError("proposal risk fields are invalid") from exc
         if not scale.is_finite() or not 0 < scale <= 1:
             raise SupervisorApprovalError("supervisor risk scale is invalid")
-        proposed_risk = abs(entry - stop) * self.contract_size * quantity * scale
+        cost_buffer = (
+            Decimal("2") * self.slippage_pips_per_side + self.max_spread_pips
+        ) * self.pip_size
+        proposed_risk = (
+            (abs(entry - stop) + cost_buffer) * self.contract_size * quantity * scale
+            + self.commission_per_lot_round_turn * quantity * scale
+        )
         if not proposed_risk.is_finite() or proposed_risk <= 0:
             raise SupervisorApprovalError("proposed account risk is invalid")
         if proposed_risk / view.equity > self.risk_per_trade:
