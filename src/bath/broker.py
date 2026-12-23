@@ -668,6 +668,14 @@ class PaperBroker:
         del self._positions[position.position_id]
         self._balance = balance_after
         self._last_metrics = None
+        try:
+            if self._positions:
+                self.mark_to_market(now=current)
+            else:
+                self._metrics_without_positions(current)
+        except (PaperExecutionRejected, MarketDataError, ValueError):
+            # The close is committed. Missing marks keep later entries fail-closed.
+            self._last_metrics = None
         self._report_supervisor_outcome(
             position.agent_id, success=True,
             reason=f"paper execution closed: {fill.reason}",
