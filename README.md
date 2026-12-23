@@ -46,7 +46,9 @@ bath marketdata-verify EURUSD 0.0001
 Validate an offline historical CSV dataset (timestamp,open,high,low,close; optional volume). Declare its price type explicitly: mid, bid or ask. Fixed-spread backtests accept mid-price data only; bid/ask candles are not silently treated as mid.
 ```bash
 bath history-check EURUSD --csv ./EURUSD_H1.csv --timeframe H1 --price-type mid
-bath backtest EURUSD --csv ./EURUSD_H1.csv --timeframe H1 --price-type mid
+bath backtest EURUSD --csv ./EURUSD_H1_mid.csv --timeframe H1 --price-type mid
+# Or aggregate Dukascopy bid/ask ticks into mid bars with observed per-bar spread:
+bath backtest EURUSD --ticks ./download/eurusd-tick.csv --timeframe H1 --pip-size 0.0001
 ```
 
 If editable installation is inconvenient:
@@ -74,6 +76,7 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - Independent supervisor account-risk preflight against the broker ledger, including fresh open-position marks, per-trade/aggregate risk, spread/slippage/commission buffers, daily loss, drawdown and circuit-breaker state.
 - Read-only market-data check and verification CLI commands.
 - Strict offline CSV Forex candle ingestion with UTC timestamps or epoch milliseconds, explicit mid/bid/ask metadata, OHLC validation, duplicate/future/incomplete-bar rejection, gap reporting and closed-bar-only strategy visibility.
+- Dukascopy bid/ask tick CSV aggregation into mid OHLC bars with per-bar observed spread; the backtester uses variable spread when available.
 - Deterministic no-lookahead backtester: signals on closed bars, next-bar-open fills, cost-aware sizing, stop-gap handling and walk-forward fold planner. SMA crossover is a research baseline only.
 
 ## Not implemented yet
