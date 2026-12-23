@@ -232,22 +232,25 @@ class BacktestEngine:
         )
         return balance + gross - spread - slippage - commission
 
-    def run(self, series: CandleSeries, strategy: Strategy) -> BacktestResult:
+    def run(self, series: CandleSeries, strategy: Strategy, *,
+            start_index: int = 0, end_index: int | None = None) -> BacktestResult:
         self.config.validate()
         if series.price_type != "mid":
             raise ValueError("backtest requires explicitly identified mid-price candles")
         bars = series.candles
-        if len(bars) < 2:
-            raise ValueError("backtest requires at least two closed candles")
+        end = len(bars) if end_index is None else end_index
+        if (start_index < 0 or end > len(bars) or start_index >= end
+                or end - start_index < 2):
+            raise ValueError("backtest window must contain at least two valid bars")
         balance = self.config.initial_equity
         position: _OpenTrade | None = None
         pending: TradeSignal | None = None
         trades: list[BacktestTrade] = []
         equity_curve: list[EquityPoint] = [
-            EquityPoint(bars[0].open_time, balance)
+            EquityPoint(bars[start_index].open_time, balance)
         ]
 
-        for index, bar in enumerate(bars):
+        for index in range(start_index, end):
             if position is None and pending is not None:
                 pending.validate()
                 direction = Decimal("1") if pending.side == Side.BUY else Decimal("-1")
@@ -290,14 +293,14 @@ class BacktestEngine:
                 bar.close_time, self._mark_equity(balance, position, bar)
             ))
 
-            if position is None and index < len(bars) - 1:
+            if position is None and index < end - 1:
                 visible_history = tuple(bars[:index + 1])
                 pending = strategy.signal(visible_history)
                 if pending is not None:
                     pending.validate()
 
         if position is not None:
-            last = bars[-1]
+            last = bars[end - 1]
             trade = self._close(position, last, last.close, "end_of_data")
             trades.append(trade)
             balance += trade.net_pnl
