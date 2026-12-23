@@ -305,3 +305,47 @@ def test_broker_default_verifier_does_not_load_signing_secret(tmp_path, monkeypa
         secondary_provider=FakeSecondaryProvider(),
     )
     assert isinstance(instance._authority(), SupervisorApprovalClient)
+
+
+def test_broker_entry_uses_separate_supervisor_process_end_to_end(tmp_path):
+    import threading
+    from bath.authority import SupervisorApprovalClient
+    from bath.supervisor import SupervisorReviewPolicy, make_server
+
+    token = "agent-token-at-least-32-bytes-long"
+    server = make_server(
+        SupervisorAuthority(SECRET),
+        port=0,
+        review_policy=SupervisorReviewPolicy(
+            agent_tokens={"trader-a": token},
+            allowed_symbols={"EURUSD"},
+            risk_scale="0.5",
+        ),
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = SupervisorApprovalClient(
+            f"http://127.0.0.1:{server.server_address[1]}"
+        )
+        instance = PaperBroker(
+            ledger=EventLedger(str(tmp_path / "remote-supervisor.sqlite3")),
+            settings=Settings(),
+            account=AccountSpec("USD"),
+            commission_per_lot_round_turn_account="7",
+            slippage_pips_per_side="0.5",
+            primary_provider=FakePrimaryProvider(),
+            secondary_provider=FakeSecondaryProvider(),
+            supervisor_authority=client,
+        )
+        item = proposal("remote-approval")
+        approval = client.request_approval(item, agent_token=token)
+        position = instance.open_position(
+            proposal=item, instrument=instrument(), approval=approval, now=NOW,
+        )
+        assert position.lots == Decimal("0.05")
+        assert instance.ledger.verify_integrity()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
