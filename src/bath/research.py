@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_DOWN
-from typing import Protocol, Sequence
+from typing import Callable, Protocol, Sequence
 
 from .history import Candle, CandleSeries
 from .models import Side
@@ -413,3 +413,89 @@ def walk_forward_folds(total_bars: int, *, train_bars: int, test_bars: int,
         folds.append(WalkForwardFold(train_start, train_end, test_start, test_end))
         train_start += step
     return tuple(folds)
+
+
+@dataclass(frozen=True)
+class WalkForwardFoldResult:
+    fold: WalkForwardFold
+    training_bar_count: int
+    test_bar_count: int
+    result: BacktestResult
+
+
+@dataclass(frozen=True)
+class WalkForwardReport:
+    folds: tuple[WalkForwardFoldResult, ...]
+
+    @property
+    def total_trades(self) -> int:
+        return sum(len(item.result.trades) for item in self.folds)
+
+    @property
+    def total_net_pnl(self) -> Decimal:
+        return sum(
+            (item.result.net_pnl for item in self.folds), Decimal("0")
+        )
+
+    @property
+    def profitable_folds(self) -> int:
+        return sum(1 for item in self.folds if item.result.net_pnl > 0)
+
+    @property
+    def mean_fold_return(self) -> Decimal:
+        if not self.folds:
+            return Decimal("0")
+        return sum(
+            (item.result.total_return_fraction for item in self.folds),
+            Decimal("0"),
+        ) / Decimal(len(self.folds))
+
+    @property
+    def worst_fold_drawdown(self) -> Decimal:
+        return max(
+            (item.result.max_drawdown_fraction for item in self.folds),
+            default=Decimal("0"),
+        )
+
+
+class WalkForwardEvaluator:
+    """Train each fold on past-only data and evaluate trades only in its test window."""
+
+    def __init__(self, config: BacktestConfig | None = None):
+        self.config = config or BacktestConfig()
+        self.config.validate()
+
+    def evaluate(self, series: CandleSeries,
+                 strategy_factory: Callable[[CandleSeries], Strategy], *,
+                 train_bars: int, test_bars: int, purge_bars: int,
+                 step_bars: int | None = None) -> WalkForwardReport:
+        folds = walk_forward_folds(
+            len(series.candles), train_bars=train_bars,
+            test_bars=test_bars, purge_bars=purge_bars,
+            step_bars=step_bars,
+        )
+        if not folds:
+            raise ValueError("dataset is too short for the requested walk-forward plan")
+        engine = BacktestEngine(self.config)
+        results = []
+        for fold in folds:
+            training = CandleSeries(
+                series.symbol,
+                series.timeframe,
+                series.candles[fold.train_start:fold.train_end],
+                series.source,
+                price_type=series.price_type,
+            )
+            strategy = strategy_factory(training)
+            test_result = engine.run(
+                series, strategy,
+                start_index=fold.test_start,
+                end_index=fold.test_end,
+            )
+            results.append(WalkForwardFoldResult(
+                fold=fold,
+                training_bar_count=len(training.candles),
+                test_bar_count=fold.test_end - fold.test_start,
+                result=test_result,
+            ))
+        return WalkForwardReport(tuple(results))
