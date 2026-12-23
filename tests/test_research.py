@@ -167,3 +167,10 @@ def test_walk_forward_rejects_invalid_sizes():
 def test_backtest_rejects_invalid_cost_configuration():
     with pytest.raises(ValueError, match="spread_pips"):
         BacktestEngine(BacktestConfig(spread_pips=Decimal("-1")))
+
+
+def test_backtest_rejects_bid_or_unknown_price_series():
+    bars = standard_bars().candles
+    bid_series = CandleSeries("EURUSD", "M1", bars, "dukascopy:bid", price_type="bid")
+    with pytest.raises(ValueError, match="mid-price"):
+        BacktestEngine().run(bid_series, OneShotStrategy())
