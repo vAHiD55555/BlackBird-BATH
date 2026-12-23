@@ -401,8 +401,8 @@ def walk_forward_folds(total_bars: int, *, train_bars: int, test_bars: int,
     if total_bars < 1 or train_bars < 1 or test_bars < 2 or purge_bars < 0:
         raise ValueError("walk-forward sizes are invalid")
     step = step_bars if step_bars is not None else test_bars
-    if step < 1:
-        raise ValueError("step_bars must be positive")
+    if step < test_bars:
+        raise ValueError("step_bars must be at least test_bars to prevent overlapping test windows")
     folds = []
     train_start = 0
     while True:
