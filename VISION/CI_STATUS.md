@@ -1,8 +1,8 @@
 # CI status
 
 ## Latest verified run
-- GitHub Actions push run 51433662938 and pull-request run 51433667972.
-- Validated commit: `df947e7b3bd94ae114e22cf30d90eeef2544badb`.
+- GitHub Actions push run 51433683484 and pull-request run 51433691557.
+- Validated implementation commit: `df947e7b3bd94ae114e22cf30d90eeef2544badb`; follow-up test/documentation commits also passed.
 - Python 3.10: PASS — 222 tests passed.
 - Python 3.12: PASS — 220 tests passed.
 - No live execution path is included or enabled.
