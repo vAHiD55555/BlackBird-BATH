@@ -912,6 +912,33 @@ def sync_pending_supervisor_outcomes(ledger: EventLedger, reporter) -> int:
         if event["event_type"] == "paper.supervisor_outcome_reported"
         and event["payload"].get("report_id")
     }
+    pending = {
+        event["payload"].get("report_id") or event["event_id"]
+        for event in events
+        if event["event_type"] == "paper.supervisor_outcome_pending"
+    }
+    # Reconstruct an outbox item from a durable source event if the process
+    # stopped after that event committed but before the pending record existed.
+    for source_event in events:
+        outcome = source_event["payload"].get("supervisor_outcome")
+        if (source_event["event_type"] not in {
+                "paper.proposal_rejected", "paper.position_closed"
+            } or not isinstance(outcome, dict)):
+            continue
+        report_id = source_event["event_id"]
+        if report_id in reported or report_id in pending:
+            continue
+        ledger.append("paper.supervisor_outcome_pending", {
+            "report_id": report_id,
+            "agent_id": source_event["payload"]["agent_id"],
+            "success": bool(outcome["success"]),
+            "critical": bool(outcome.get("critical", False)),
+            "reason": str(outcome.get("reason", ""))[:500],
+            "error": "recovered from durable source event",
+            "recovered_from_event": report_id,
+        })
+        pending.add(report_id)
+    events = ledger.read_all()
     synced = 0
     for event in events:
         if event["event_type"] != "paper.supervisor_outcome_pending":
