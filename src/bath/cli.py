@@ -4,7 +4,8 @@ import sqlite3
 from pathlib import Path
 
 from .config import Settings, load_dotenv
-from .authority import SupervisorAuthority\nfrom .supervisor import serve as serve_supervisor
+from .authority import SupervisorAuthority
+from .supervisor import serve as serve_supervisor
 from .marketdata import (
     BiQuoteProvider, DataQualityGate, MarketDataError, TwelveDataMidProvider,
 )
