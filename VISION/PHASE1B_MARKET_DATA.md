@@ -1,47 +1,57 @@
-# Phase 1B — Market data gateway candidate
+# Phase 1B — Market data gateway
 
 ## Implemented
 - Provider-neutral MarketDataProvider protocol.
-- Dependency-free BiQuote REST adapter using Python standard library only.
-- Strict symbol validation and bounded HTTP timeout/response size.
-- Requires bid, ask, UTC timestamp, provider source, market-open status and explicit non-stale flag.
-- Enforces both provider-reported quote age and local timestamp age.
-- Rejects future, stale, closed, malformed, mismatched and invalid-spread quotes.
-- Direct and inverse currency-conversion quote retrieval.
-- Read-only connectivity command: bath marketdata-check EURUSD.
-- No credentials or external Python packages.
+- Dependency-free BiQuote REST adapter for bid/ask tick quotes.
+- Optional Twelve Data REST adapter for an independent 1-minute mid-price cross-check.
+- DataQualityGate compares distinct providers, timestamps and price divergence.
+- Forex policy now refuses approval if the secondary source is missing, stale, misaligned or divergent.
+- Read-only commands:
+  - bath marketdata-check EURUSD
+  - bath marketdata-verify EURUSD 0.0001
+- Standard-library .env loader; API key stays local and is not committed.
 
 ## Provider assessment
 
-BiQuote is currently an adapter candidate, not an approved production dependency:
-- Its public documentation describes unauthenticated REST endpoints and bid/ask tick data.
-- Its sample tick includes a source field and UTC timestamp.
-- The documentation says old quotes can be rejected with allowStale=false.
+### BiQuote — primary candidate
+- Public documentation describes unauthenticated REST endpoints and bid/ask tick data.
+- The sample tick includes source and UTC timestamp.
+- allowStale=false is used, followed by local age checks.
 - Its terms provide no uptime/accuracy warranty or SLA and allow the free service to change or stop without notice.
 
 References:
 - https://biquote.io/docs/
 - https://biquote.io/terms.html
 
-Therefore:
-- The adapter is not enabled as a default provider.
-- The read-only connectivity command has not yet been run from the intended Android/Termux or hosting runtime.
-- It is suitable only for controlled paper-data evaluation until uptime, source stability, timestamp behaviour and Isfahan/Iran network reachability are independently tested.
-- No trading proposal may proceed on stale, closed, missing, malformed or future data.
-- A second independent provider and divergence monitor are still required before the market-data layer can be considered resilient.
+BiQuote is not yet approved as a production dependency. Its live reachability, source stability, data quality and availability from the intended Android/Termux or hosting environment remain unverified.
 
-## Important limits
-- A quote is indicative and provider-specific, not a guaranteed executable broker price.
-- The adapter does not infer a conversion rate from a mid price.
-- It does not silently substitute another provider when a quote is invalid.
-- No live order or broker connection exists.
+### Twelve Data — secondary mid-price cross-check
+- Basic is free for personal/internal use, supports real-time Forex data, provides 8 API credits per minute and 800 per day, and does not require a credit card.
+- An API key is required and must be placed only in local .env as BATH_TWELVE_DATA_API_KEY.
+- The REST time_series endpoint is used at 1-minute granularity. Twelve Data states REST candle delivery may lag candle close by roughly 0.3–2 minutes; the adapter allows up to 180 seconds and still rejects older data.
+- Twelve Data reports a composite mid-price by default. It is not treated as an executable bid/ask quote.
+- Basic is for internal use only; no redistribution or customer-facing display is permitted under that tier.
+
+References:
+- https://twelvedata.com/pricing
+- https://twelvedata.com/forex
+- https://support.twelvedata.com/en/articles/11850499-understanding-price-deviations-in-commodities-and-forex-data
+- https://support.twelvedata.com/en/articles/5203307-data-delays
+- https://support.twelvedata.com/en/articles/18932660-how-you-can-use-the-data
+
+## Data-quality rules
+- Primary bid/ask must be no more than 10 seconds old.
+- Secondary mid may be up to 180 seconds old due to documented REST latency.
+- Timestamp skew must not exceed 180 seconds.
+- Primary and secondary provider identifiers must differ.
+- Mid-price divergence must not exceed 3 pips by default.
+- Missing key, API limit, provider error, stale data or divergence => NO TRADE.
+- The secondary feed is only a sanity check; it never replaces the primary executable bid/ask.
+
+## Limits
+- No live endpoint reachability has been certified from the intended runtime.
+- The Twelve Data Basic daily quota is not sufficient for continuous polling of many symbols every minute. It is intended for on-demand candidate validation, with later caching/rate-budget work.
+- No broker or live order connection exists.
 
 ## Automated verification
-Latest CI matrix: 61 tests passed on Python 3.10 and 61 tests passed on Python 3.12. These tests use mocked HTTP responses; they do not certify live endpoint availability or network reachability.
-
-## Next steps
-1. Verify the read-only connectivity command from the intended Android/Termux or hosting runtime.
-2. Add an independent second source and a deterministic divergence gate.
-3. Add validated instrument/account configuration.
-4. Add historical candle ingestion with open-candle exclusion and gap detection.
-5. Connect only validated snapshots to the Paper Broker.
+The full suite is run in GitHub Actions for Python 3.10 and 3.12. See [CI_STATUS.md](CI_STATUS.md) for the latest verified commit and count.
