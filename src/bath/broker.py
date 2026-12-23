@@ -478,7 +478,8 @@ class PaperBroker:
         )
         balance_after = self._balance - entry_commission
         position = PaperPosition(
-            str(uuid4()), proposal.proposal_id, instrument, proposal.side, lots,
+            str(uuid4()), proposal.proposal_id, proposal.agent_id,
+            instrument, proposal.side, lots,
             fill.price, Decimal(str(proposal.stop_loss)), fill.timestamp,
             entry_commission, Decimal(str(decision.estimated_risk_amount)),
             snapshot.source,
@@ -563,6 +564,7 @@ class PaperBroker:
         self.ledger.append("paper.position_closed", {
             "position_id": position.position_id,
             "proposal_id": position.proposal_id,
+            "agent_id": position.agent_id,
             "symbol": position.instrument.symbol,
             "closed_at": fill.timestamp.isoformat(),
             "exit_price": str(fill.price),
@@ -586,6 +588,10 @@ class PaperBroker:
         del self._positions[position.position_id]
         self._balance = balance_after
         self._last_metrics = None
+        self._report_supervisor_outcome(
+            position.agent_id, success=True,
+            reason=f"paper execution closed: {fill.reason}",
+        )
         return PaperCloseResult(
             position.position_id, fill, pnl_quote, pnl_account,
             position.entry_commission, exit_commission,
