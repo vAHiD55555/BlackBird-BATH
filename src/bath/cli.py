@@ -102,6 +102,18 @@ def main():
         settings = Settings.from_env()
         print(json.dumps(health(settings), indent=2))
         return
+    if args.command == "supervisor-serve":
+        serve_supervisor()
+        return
+    if args.command == "supervisor-sync":
+        settings = Settings.from_env()
+        try:
+            result = supervisor_sync(settings)
+        except (RuntimeError, ValueError) as exc:
+            print(json.dumps({"status": "error", "reason": str(exc)}, indent=2))
+            raise SystemExit(2)
+        print(json.dumps(result, indent=2))
+        return
     if not args.symbol:
         parser.error(f"{args.command} requires a Forex symbol, e.g. EURUSD")
     try:
