@@ -22,12 +22,12 @@ def series(close="1.1005"):
         Candle(
             "EURUSD", "H1", START + timedelta(hours=1),
             Decimal("1.1005"), Decimal("1.1020"), Decimal("1.1000"),
-            Decimal("1.1015"), Decimal("120"), "unit-test",
-            spread_pips=Decimal("1.2"),
+            Decimal("1.1015"), Decimal("120"), "feed-b",
+            spread_pips=Decimal("1.2"), spread_pip_size=Decimal("0.0001"),
         ),
     )
     return CandleSeries(
-        "EURUSD", "H1", bars, "unit-test", price_type="mid"
+        "EURUSD", "H1", bars, "combined", price_type="mid"
     )
 
 
