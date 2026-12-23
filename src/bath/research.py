@@ -251,6 +251,7 @@ class BacktestEngine:
         ]
 
         for index in range(start_index, end):
+            bar = bars[index]
             if position is None and pending is not None:
                 pending.validate()
                 direction = Decimal("1") if pending.side == Side.BUY else Decimal("-1")
