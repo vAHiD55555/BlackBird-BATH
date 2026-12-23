@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 
 from bath.authority import (
-    SupervisorApprovalError, SupervisorAuthority,
+    SupervisorApprovalError, SupervisorAuthority, SupervisorUnavailableError,
 )
 from bath.models import Side, TradeProposal
 
@@ -153,7 +153,7 @@ def test_supervisor_verifier_unavailable_fails_closed():
     item = proposal()
     approval = authority.issue(item, reviewer_id="supervisor-b", now=NOW)
     client = SupervisorApprovalClient("http://127.0.0.1:1", timeout_seconds=0.2)
-    with pytest.raises(SupervisorApprovalError, match="unavailable"):
+    with pytest.raises(SupervisorUnavailableError, match="unavailable"):
         client.verify(approval, item)
 
 
