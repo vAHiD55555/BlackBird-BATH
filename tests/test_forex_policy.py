@@ -3,7 +3,8 @@ from decimal import Decimal
 
 from bath.config import Settings
 from bath.forex import AccountSpec, ConversionRate, InstrumentSpec
-from bath.models import MarketSnapshot, Side, TradeProposal\nfrom bath.marketdata import MarketMidSnapshot
+from bath.models import MarketSnapshot, Side, TradeProposal
+from bath.marketdata import MarketMidSnapshot
 from bath.policy import PolicyEngine
 
 
