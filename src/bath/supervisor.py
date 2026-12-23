@@ -111,7 +111,7 @@ class SupervisorReviewPolicy:
         age = (current - proposal.created_at).total_seconds()
         if age < -2 or age > self.max_proposal_age_seconds:
             raise SupervisorApprovalError("proposal is future-dated or stale")
-        return self.risk_scale
+        return scale
 
 
 def policy_from_env(governance: SupervisorGovernance | None = None) -> SupervisorReviewPolicy:
