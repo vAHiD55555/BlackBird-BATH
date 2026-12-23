@@ -67,8 +67,7 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - Live provider reachability/quality validation from the intended Android/Termux or hosting environment.
 - Historical candle ingestion and tested Forex strategies.
 - Margin, leverage, financing/swap, rollover, partial fills and liquidity impact.
-- Broker outcome reporting and automatic governance updates from execution/policy events.
-- LIMITED-state policy and a complete supervisor account-state reconciliation.
+- Pending-report retry/reconciliation, LIMITED-state operations and full supervisor account-state reconciliation.
 - Autonomous scheduling, model gateway and dashboard.
 - Live execution is excluded from v1.
 
