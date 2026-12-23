@@ -237,3 +237,29 @@ def test_remote_supervisor_url_requires_https():
     with pytest.raises(ValueError, match="require HTTPS"):
         SupervisorApprovalClient("http://supervisor.example:8765")
     assert SupervisorApprovalClient("https://supervisor.example:8765")
+
+
+def test_supervisor_policy_scales_probation_and_blocks_quarantined_agent(tmp_path):
+    from bath.governance import AgentState, SupervisorGovernance
+    from bath.ledger import EventLedger
+    from bath.supervisor import SupervisorReviewPolicy
+
+    governance = SupervisorGovernance(
+        EventLedger(str(tmp_path / "governance.sqlite3"))
+    )
+    policy = SupervisorReviewPolicy(
+        agent_tokens={"trader-a": "agent-token-at-least-32-bytes-long"},
+        allowed_symbols={"EURUSD"},
+        risk_scale="0.5",
+        governance=governance,
+    )
+    item = proposal()
+    assert governance.state("trader-a") == AgentState.ACTIVE
+    assert policy.review(item, now=NOW) == "0.5"
+    governance.record_outcome("trader-a", success=False, reason="bad proposal")
+    assert policy.review(item, now=NOW) == "0.1"
+    governance.record_outcome(
+        "trader-a", success=False, critical=True, reason="critical violation"
+    )
+    with pytest.raises(SupervisorApprovalError, match="quarantined"):
+        policy.review(item, now=NOW)
