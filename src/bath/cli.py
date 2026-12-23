@@ -10,6 +10,7 @@ from .supervisor import serve as serve_supervisor
 from .ledger import EventLedger
 from .broker import sync_pending_supervisor_outcomes
 from .history import CsvCandleProvider, DukascopyTickCsvProvider
+from .history_store import CandleStore
 from .research import BacktestConfig, BacktestEngine, SmaCrossStrategy
 from .marketdata import (
     BiQuoteProvider, DataQualityGate, MarketDataError, TwelveDataMidProvider,
@@ -93,13 +94,15 @@ def supervisor_sync(settings: Settings) -> dict:
 def main():
     parser = argparse.ArgumentParser(prog="bath")
     parser.add_argument(
-        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "generate-agent-token", "generate-broker-token", "supervisor-serve", "supervisor-sync", "history-check", "backtest"]
+        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "generate-agent-token", "generate-broker-token", "supervisor-serve", "supervisor-sync", "history-check", "backtest", "history-import"]
     )
     parser.add_argument("symbol", nargs="?")
     parser.add_argument("verify_pip_size", nargs="?")
     parser.add_argument("--csv", dest="csv_path")
     parser.add_argument("--ticks", dest="tick_csv_path")
     parser.add_argument("--pip-size", default="0.0001")
+    parser.add_argument("--store", dest="store_path", default="data/history.sqlite3")
+    parser.add_argument("--dataset-id")
     parser.add_argument("--timeframe", default="H1")
     parser.add_argument("--price-type", choices=["unknown", "mid", "bid", "ask"], default="unknown")
     parser.add_argument("--fast", type=int, default=5)
@@ -130,11 +133,56 @@ def main():
             raise SystemExit(2)
         print(json.dumps(result, indent=2))
         return
-    if args.command == "backtest":
-        if not args.symbol or bool(args.csv_path) == bool(args.tick_csv_path):
-            parser.error("backtest requires SYMBOL and exactly one of --csv PATH or --ticks PATH")
+    if args.command == "history-import":
+        source_count = sum(bool(value) for value in (args.csv_path, args.tick_csv_path))
+        if not args.symbol or source_count != 1:
+            parser.error("history-import requires SYMBOL and exactly one of --csv or --ticks")
         try:
             if args.tick_csv_path:
+                series = DukascopyTickCsvProvider().load_candles(
+                    args.tick_csv_path, symbol=args.symbol,
+                    timeframe=args.timeframe, pip_size=args.pip_size,
+                )
+            else:
+                series = CsvCandleProvider().load(
+                    args.csv_path, symbol=args.symbol, timeframe=args.timeframe,
+                    price_type=args.price_type,
+                )
+            info = CandleStore(args.store_path).import_series(series)
+        except (OSError, ValueError, RuntimeError) as exc:
+            print(json.dumps({
+                "status": "invalid_dataset",
+                "reason": str(exc),
+                "live_execution": False,
+            }, indent=2))
+            raise SystemExit(2)
+        print(json.dumps({
+            "status": "imported",
+            "dataset_id": info.dataset_id,
+            "symbol": info.symbol,
+            "timeframe": info.timeframe,
+            "price_type": info.price_type,
+            "source": info.source,
+            "bar_count": info.bar_count,
+            "gap_count": info.gap_count,
+            "first_open_time": info.first_open_time,
+            "last_close_time": info.last_close_time,
+            "store": args.store_path,
+            "live_execution": False,
+        }, indent=2))
+        return
+    if args.command == "backtest":
+        source_count = sum(bool(value) for value in (
+            args.csv_path, args.tick_csv_path, args.dataset_id
+        ))
+        if not args.symbol or source_count != 1:
+            parser.error("backtest requires SYMBOL and exactly one of --csv, --ticks or --dataset-id")
+        try:
+            if args.dataset_id:
+                series = CandleStore(args.store_path).load_series(args.dataset_id)
+                if series.symbol != args.symbol.strip().upper():
+                    raise ValueError("dataset symbol does not match requested symbol")
+            elif args.tick_csv_path:
                 series = DukascopyTickCsvProvider().load_candles(
                     args.tick_csv_path, symbol=args.symbol,
                     timeframe=args.timeframe, pip_size=args.pip_size,
@@ -174,6 +222,7 @@ def main():
             "timeframe": series.timeframe,
             "price_type": series.price_type,
             "source": series.source,
+            "dataset_id": args.dataset_id,
             "bar_count": len(series.candles),
             "gap_count": series.gap_count,
             "trade_count": len(result.trades),
