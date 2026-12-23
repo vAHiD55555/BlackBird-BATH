@@ -196,9 +196,9 @@ class PaperBroker:
             self.secondary_provider = TwelveDataMidProvider.from_env()
         return self.secondary_provider
 
-    def _authority(self) -> SupervisorAuthority:
+    def _authority(self) -> SupervisorApprovalClient | SupervisorAuthority:
         if self.supervisor_authority is None:
-            self.supervisor_authority = SupervisorAuthority.from_env()
+            self.supervisor_authority = SupervisorApprovalClient.from_env()
         return self.supervisor_authority
 
     def _primary_quote(self, symbol: str, now: datetime) -> MarketSnapshot:
