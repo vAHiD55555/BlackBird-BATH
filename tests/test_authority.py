@@ -308,3 +308,38 @@ def test_outcome_report_requires_broker_token():
     client = SupervisorApprovalClient("http://127.0.0.1:8765")
     with pytest.raises(SupervisorApprovalError, match="token is not configured"):
         client.report_outcome("trader-a", success=True)
+
+
+def test_authenticated_stale_proposals_feed_quarantine_state(tmp_path):
+    import threading
+    from bath.authority import SupervisorApprovalClient
+    from bath.governance import AgentState, SupervisorGovernance
+    from bath.ledger import EventLedger
+    from bath.supervisor import SupervisorReviewPolicy, make_server
+
+    token = "agent-token-at-least-32-bytes-long"
+    governance = SupervisorGovernance(
+        EventLedger(str(tmp_path / "governance.sqlite3"))
+    )
+    policy = SupervisorReviewPolicy(
+        agent_tokens={"trader-a": token}, governance=governance,
+        max_proposal_age_seconds=5,
+    )
+    server = make_server(SupervisorAuthority(SECRET), port=0, review_policy=policy)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = SupervisorApprovalClient(
+            f"http://127.0.0.1:{server.server_address[1]}"
+        )
+        stale = replace(proposal(), created_at=NOW - timedelta(seconds=20))
+        with pytest.raises(SupervisorApprovalError, match="stale"):
+            client.request_approval(stale, agent_token=token)
+        assert governance.state("trader-a") == AgentState.PROBATION
+        with pytest.raises(SupervisorApprovalError, match="stale"):
+            client.request_approval(stale, agent_token=token)
+        assert governance.state("trader-a") == AgentState.QUARANTINED
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
