@@ -5,6 +5,8 @@ from decimal import Decimal
 import os
 from typing import Mapping
 from uuid import uuid4
+from threading import RLock
+from functools import wraps
 
 from .config import Settings, load_dotenv
 from .forex import AccountSpec, ConversionRate, InstrumentSpec
@@ -24,6 +26,14 @@ from .policy import PolicyEngine
 
 class PaperExecutionRejected(RuntimeError):
     pass
+
+
+def _state_locked(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._state_lock:
+            return method(self, *args, **kwargs)
+    return wrapped
 
 
 @dataclass(frozen=True)
@@ -81,6 +91,7 @@ class PaperBroker:
                  supervisor_authority: SupervisorApprovalClient | SupervisorAuthority | None = None):
         settings.validate()
         account.validate()
+        self._state_lock = RLock()
         self.ledger = ledger
         self.settings = settings
         self.account = account
@@ -381,6 +392,7 @@ class PaperBroker:
             return 0
         return sync_pending_supervisor_outcomes(self.ledger, verifier)
 
+    @_state_locked
     def open_position(self, *, proposal: TradeProposal, instrument: InstrumentSpec,
                       approval: SupervisorApproval | None = None,
                       now: datetime | None = None) -> PaperPosition:
@@ -632,6 +644,7 @@ class PaperBroker:
             net_trade_pnl, balance_after,
         )
 
+    @_state_locked
     def close_position(self, *, position_id: str,
                        stop_triggered: bool = False,
                        now: datetime | None = None) -> PaperCloseResult:
@@ -655,16 +668,20 @@ class PaperBroker:
             })
             raise
 
+    @_state_locked
     def check_stops(self, *, now: datetime | None = None) -> list[PaperCloseResult]:
         current = now or datetime.now(timezone.utc)
         results = []
         quotes: dict[str, MarketSnapshot] = {}
         for position in list(self._positions.values()):
             symbol = position.instrument.symbol
-            if symbol not in quotes:
-                quotes[symbol] = self._primary_quote(symbol, current)
-            snapshot = quotes[symbol]
-            self.execution._validate(snapshot, position.instrument, current)
+            try:
+                if symbol not in quotes:
+                    quotes[symbol] = self._primary_quote(symbol, current)
+                snapshot = quotes[symbol]
+                self.execution._validate(snapshot, position.instrument, current)
+            except (MarketDataError, PaperExecutionRejected, ValueError):
+                continue
             bid = Decimal(str(snapshot.bid))
             ask = Decimal(str(snapshot.ask))
             triggered = (
@@ -680,6 +697,7 @@ class PaperBroker:
                 ))
         return results
 
+    @_state_locked
     def mark_to_market(self, *, now: datetime | None = None) -> PaperAccountMetrics:
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
