@@ -119,7 +119,7 @@ def main():
     parser.add_argument("--step-bars", type=int)
     args = parser.parse_args()
     normalized_symbol = (args.symbol or "").strip().upper().replace("/", "")
-    pip_size = pip_size or (
+    pip_size = args.pip_size or (
         "0.01" if len(normalized_symbol) == 6 and normalized_symbol.endswith("JPY")
         else "0.0001"
     )
