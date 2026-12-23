@@ -19,6 +19,7 @@ python -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env
+bath generate-supervisor-key  # copy output into BATH_SUPERVISOR_HMAC_KEY in .env
 pytest -q
 bath health
 ```
@@ -49,15 +50,15 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - Data freshness, timestamp alignment and divergence gate.
 - SQLite immutable SHA-256 hash-chained event ledger with tamper detection and append lockout.
 - Deterministic paper fill model for market entry/exit, gap-aware stops and PnL.
-- Stateful paper broker with event replay, account balance/equity, open positions, mark-to-market, daily loss, drawdown, stop monitoring and audited rejections.
+- Stateful paper broker with event replay, account balance/equity, open positions, mark-to-market, daily loss, drawdown, stop monitoring and audited rejections.\n- Signed, expiring, single-use supervisor approvals with proposal fingerprinting and optional risk scaling.
 - Read-only market-data check and verification CLI commands.
 
 ## Not implemented yet
 - Live provider reachability/quality validation from the intended Android/Termux or hosting environment.
 - Historical candle ingestion and tested Forex strategies.
 - Margin, leverage, financing/swap, rollover, partial fills and liquidity impact.
-- Autonomous scheduling, agent authority/supervisor state machine, model gateway and dashboard.
+- Supervisor agent service/state machine that issues approvals, agent probation/quarantine and reviewed circuit-breaker recovery.\n- Autonomous scheduling, model gateway and dashboard.
 - Live execution is excluded from v1.
 
 ## Important
-The paper broker is a library component, not an unattended trading service yet. Do not start autonomous paper operation until both data sources are validated from the deployment runtime, the remaining execution costs are modelled, and the strategy passes out-of-sample and walk-forward evaluation. Never commit secrets; keep .env local and .env.example secret-free.
+The paper broker is a library component, not an unattended trading service yet. Every entry requires a signed supervisor approval and both market-data sources; without either key/provider, entries fail closed. The supervisor service that issues approvals is not yet implemented. Do not start autonomous paper operation until both data sources are validated from the deployment runtime, the remaining execution costs are modelled, and the strategy passes out-of-sample and walk-forward evaluation. Never commit secrets; keep .env local and .env.example secret-free.
