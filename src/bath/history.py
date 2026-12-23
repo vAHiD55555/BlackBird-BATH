@@ -59,8 +59,11 @@ class CandleSeries:
     timeframe: str
     candles: tuple[Candle, ...]
     source: str
+    price_type: str = "unknown"
 
     def __post_init__(self):
+        if self.price_type not in {"unknown", "mid", "bid", "ask"}:
+            raise ValueError("price_type must be unknown, mid, bid or ask")
         if self.timeframe not in TIMEFRAME_SECONDS:
             raise ValueError("unsupported candle timeframe")
         if not self.symbol or not self.source or not self.candles:
@@ -100,12 +103,16 @@ class CsvCandleProvider:
     REQUIRED_COLUMNS = {"timestamp", "open", "high", "low", "close"}
 
     def load(self, path: str | Path, *, symbol: str, timeframe: str,
-             now: datetime | None = None, source: str = "csv") -> CandleSeries:
+             now: datetime | None = None, source: str = "csv",
+             price_type: str = "unknown") -> CandleSeries:
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             raise ValueError("current time must be timezone-aware")
         normalized_symbol = symbol.strip().upper()
         normalized_timeframe = timeframe.strip().upper()
+        normalized_price_type = price_type.strip().lower()
+        if normalized_price_type not in {"unknown", "mid", "bid", "ask"}:
+            raise ValueError("price_type must be unknown, mid, bid or ask")
         if not normalized_symbol:
             raise ValueError("symbol is required")
         if normalized_timeframe not in TIMEFRAME_SECONDS:
@@ -128,7 +135,14 @@ class CsvCandleProvider:
                     timestamp_text = str(row["timestamp"]).strip()
                     if timestamp_text.endswith("Z"):
                         timestamp_text = timestamp_text[:-1] + "+00:00"
-                    opened_at = datetime.fromisoformat(timestamp_text)
+                    if timestamp_text.isdigit() and len(timestamp_text) >= 10:
+                        epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+                        if len(timestamp_text) >= 13:
+                            opened_at = epoch + timedelta(milliseconds=int(timestamp_text))
+                        else:
+                            opened_at = epoch + timedelta(seconds=int(timestamp_text))
+                    else:
+                        opened_at = datetime.fromisoformat(timestamp_text)
                     if opened_at.tzinfo is None:
                         raise ValueError("naive timestamp")
                     opened_at = opened_at.astimezone(timezone.utc)
@@ -158,5 +172,6 @@ class CsvCandleProvider:
         if not candles:
             raise ValueError("CSV contains no fully closed candles")
         return CandleSeries(
-            normalized_symbol, normalized_timeframe, tuple(candles), source
+            normalized_symbol, normalized_timeframe, tuple(candles), source,
+            normalized_price_type,
         )
