@@ -84,6 +84,25 @@ class EventLedger:
         con.execute("PRAGMA foreign_keys=ON")
         return con
 
+    @staticmethod
+    def _verify_connection(con: sqlite3.Connection) -> bool:
+        previous = GENESIS_HASH
+        rows = con.execute(
+            "SELECT sequence,event_id,occurred_at,event_type,payload_json,prev_hash,event_hash "
+            "FROM events ORDER BY sequence"
+        ).fetchall()
+        for row in rows:
+            sequence, event_id, occurred_at, event_type, payload_json, prev_hash, digest = row
+            if prev_hash != previous:
+                return False
+            expected = _event_hash(
+                sequence, event_id, occurred_at, event_type, payload_json, previous
+            )
+            if digest != expected:
+                return False
+            previous = expected
+        return True
+
     def append(self, event_type: str, payload: dict[str, Any]) -> str:
         if not isinstance(event_type, str) or not event_type.strip():
             raise ValueError("event_type is required")
@@ -97,6 +116,8 @@ class EventLedger:
         now = datetime.now(timezone.utc).isoformat()
         with self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
+            if not self._verify_connection(con):
+                raise RuntimeError("event ledger integrity failure; append blocked")
             last = con.execute(
                 "SELECT sequence,event_hash FROM events ORDER BY sequence DESC LIMIT 1"
             ).fetchone()
@@ -126,19 +147,5 @@ class EventLedger:
         ]
 
     def verify_integrity(self) -> bool:
-        previous = GENESIS_HASH
-        for event in self.read_all():
-            if event["prev_hash"] != previous:
-                return False
-            body = json.dumps(
-                event["payload"], sort_keys=True, separators=(",", ":"),
-                ensure_ascii=False, allow_nan=False,
-            )
-            expected = _event_hash(
-                event["sequence"], event["event_id"], event["occurred_at"],
-                event["event_type"], body, previous,
-            )
-            if event["event_hash"] != expected:
-                return False
-            previous = expected
-        return True
+        with self._connect() as con:
+            return self._verify_connection(con)
