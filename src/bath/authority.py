@@ -81,6 +81,8 @@ class SupervisorAuthority:
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             raise SupervisorApprovalError("supervisor clock must be timezone-aware")
+        if not isinstance(approved, bool):
+            raise SupervisorApprovalError("approved must be a boolean")
         reviewer = reviewer_id.strip()
         if not reviewer or reviewer == proposal.agent_id:
             raise SupervisorApprovalError("supervisor cannot approve its own proposal")
