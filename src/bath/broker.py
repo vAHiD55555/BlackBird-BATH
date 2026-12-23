@@ -316,6 +316,19 @@ class PaperBroker:
             "secondary_source": secondary_mid.source,
             "secondary_mid": str(secondary_mid.mid),
             "secondary_timestamp": secondary_mid.timestamp.isoformat(),
+            "conversion_bid": str(conversion.bid) if conversion else None,
+            "conversion_ask": str(conversion.ask) if conversion else None,
+            "conversion_source": conversion.source if conversion else None,
+            "conversion_timestamp": conversion.timestamp.isoformat() if conversion else None,
+            "agent_id": proposal.agent_id,
+            "strategy_id": proposal.strategy_id,
+            "proposal_entry": str(proposal.entry),
+            "proposal_created_at": proposal.created_at.isoformat(),
+            "policy_equity": str(metrics.equity),
+            "policy_open_risk_fraction": str(metrics.open_risk_fraction),
+            "policy_daily_loss_fraction": str(metrics.daily_loss_fraction),
+            "policy_drawdown_fraction": str(metrics.drawdown_fraction),
+            "policy_reason": decision.reason,
             "instrument": self._instrument_payload(instrument),
             "balance_after": str(balance_after),
         })
@@ -371,6 +384,10 @@ class PaperBroker:
             "quote_timestamp": snapshot.timestamp.isoformat(),
             "source": snapshot.source,
             "slippage_price": str(fill.slippage_price),
+            "conversion_bid": str(conversion.bid) if conversion else None,
+            "conversion_ask": str(conversion.ask) if conversion else None,
+            "conversion_source": conversion.source if conversion else None,
+            "conversion_timestamp": conversion.timestamp.isoformat() if conversion else None,
             "pnl_quote": str(pnl_quote),
             "pnl_account": str(pnl_account),
             "entry_commission": str(position.entry_commission),
@@ -463,6 +480,10 @@ class PaperBroker:
                 "conversion_bid": str(conversions[position.instrument.symbol].bid)
                     if conversions.get(position.instrument.symbol) is not None else None,
                 "conversion_ask": str(conversions[position.instrument.symbol].ask)
+                    if conversions.get(position.instrument.symbol) is not None else None,
+                "conversion_source": conversions[position.instrument.symbol].source
+                    if conversions.get(position.instrument.symbol) is not None else None,
+                "conversion_timestamp": conversions[position.instrument.symbol].timestamp.isoformat()
                     if conversions.get(position.instrument.symbol) is not None else None,
                 "mark_price": str(fill.price),
                 "unrealized_net": str(pnl_account - exit_commission),
