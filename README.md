@@ -50,7 +50,7 @@ bath backtest EURUSD --csv ./EURUSD_H1_mid.csv --timeframe H1 --price-type mid
 # Or aggregate Dukascopy bid/ask ticks into mid bars with observed per-bar spread:
 bath history-import EURUSD --ticks ./download/eurusd-tick.csv --timeframe H1 --store data/history.sqlite3
 # The command prints a content-addressed dataset ID; reuse it exactly:
-bath backtest EURUSD --dataset-id <DATASET_ID> --store data/history.sqlite3 --fast 5 --slow 20
+bath backtest EURUSD --dataset-id YOUR_DATASET_ID --store data/history.sqlite3 --fast 5 --slow 20
 ```
 
 If editable installation is inconvenient:
