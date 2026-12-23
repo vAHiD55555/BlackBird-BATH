@@ -96,7 +96,7 @@ def main():
         "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "generate-agent-token", "generate-broker-token", "supervisor-serve", "supervisor-sync", "history-check", "backtest"]
     )
     parser.add_argument("symbol", nargs="?")
-    parser.add_argument("pip_size", nargs="?")
+    parser.add_argument("verify_pip_size", nargs="?")
     parser.add_argument("--csv", dest="csv_path")
     parser.add_argument("--ticks", dest="tick_csv_path")
     parser.add_argument("--pip-size", default="0.0001")
