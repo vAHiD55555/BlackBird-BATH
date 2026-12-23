@@ -16,7 +16,7 @@ from .config import load_dotenv
 from .models import Side, TradeProposal
 from .governance import AgentState, SupervisorGovernance
 from .ledger import EventLedger
-from .account_guard import PaperAccountRiskGuard
+from .account_guard import PaperAccountRiskGuard, SupervisorAccountStateError
 
 
 MAX_REQUEST_BYTES = 16 * 1024
@@ -220,7 +220,8 @@ def make_server(authority: SupervisorAuthority, host: str = "127.0.0.1",
                     try:
                         scale = review_policy.review(proposal)
                     except SupervisorApprovalError as exc:
-                        if review_policy.governance is not None:
+                        if (review_policy.governance is not None
+                                and not isinstance(exc, SupervisorAccountStateError)):
                             current_state = review_policy.governance.state(agent_id)
                             if current_state not in {AgentState.QUARANTINED, AgentState.DISABLED}:
                                 review_policy.governance.record_outcome(
