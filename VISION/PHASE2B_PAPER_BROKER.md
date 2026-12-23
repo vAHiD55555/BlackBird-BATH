@@ -5,7 +5,7 @@
 - Stateful open-position book with proposal-id deduplication.
 - Broker fetches primary/secondary data itself; callers cannot inject arbitrary quote snapshots into entry, close, stop or mark methods.
 - Policy-gated position entry; missing supervisor, missing independent source, stale/divergent data or risk-limit breach blocks entry.
-- Bid/ask entry and exit fills, slippage and half round-turn commission at each side.
+- Bid/ask entry and exit fills, configurable slippage and half round-turn commission at each side. Default assumptions: 0.5 pip slippage per side and $7 per lot round-turn commission.
 - Gap-aware stop monitoring and stop fills.
 - Mark-to-market equity, unrealized PnL, open risk, daily loss and high-watermark drawdown.
 - Daily-loss/drawdown circuit breaker latches persistently and blocks new entries; existing positions remain under stop monitoring.
@@ -24,6 +24,7 @@
 - No multi-account support.
 - No autonomous scheduler or strategy loop.
 - The broker is a library component; it is not deployed as an unattended service.
+- Supervisor preflight adds a configurable 2-pip spread buffer and uses the same commission/slippage values as the broker; the broker remains the final executable-quote risk gate.
 - The current supervisor gate is deterministic and deliberately narrow; it is not yet a strategy evaluator or full account-risk supervisor.
 - Before every additional entry, the broker automatically obtains fresh quotes and marks every open position. Missing or stale quotes block the entry.
 
