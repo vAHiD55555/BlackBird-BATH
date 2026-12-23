@@ -309,6 +309,7 @@ def test_broker_default_verifier_does_not_load_signing_secret(tmp_path, monkeypa
 
 def test_broker_entry_uses_separate_supervisor_process_end_to_end(tmp_path):
     import threading
+    from dataclasses import replace
     from bath.authority import SupervisorApprovalClient
     from bath.supervisor import SupervisorReviewPolicy, make_server
 
@@ -320,8 +321,10 @@ def test_broker_entry_uses_separate_supervisor_process_end_to_end(tmp_path):
             agent_tokens={"trader-a": token},
             allowed_symbols={"EURUSD"},
             risk_scale="0.5",
+            max_proposal_age_seconds=60,
         ),
     )
+    current = datetime.now(timezone.utc)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -334,14 +337,14 @@ def test_broker_entry_uses_separate_supervisor_process_end_to_end(tmp_path):
             account=AccountSpec("USD"),
             commission_per_lot_round_turn_account="7",
             slippage_pips_per_side="0.5",
-            primary_provider=FakePrimaryProvider(),
-            secondary_provider=FakeSecondaryProvider(),
+            primary_provider=FakePrimaryProvider(quote(timestamp=current)),
+            secondary_provider=FakeSecondaryProvider(mid(timestamp=current)),
             supervisor_authority=client,
         )
-        item = proposal("remote-approval")
+        item = replace(proposal("remote-approval"), created_at=current)
         approval = client.request_approval(item, agent_token=token)
         position = instance.open_position(
-            proposal=item, instrument=instrument(), approval=approval, now=NOW,
+            proposal=item, instrument=instrument(), approval=approval, now=current,
         )
         assert position.lots == Decimal("0.05")
         assert instance.ledger.verify_integrity()
