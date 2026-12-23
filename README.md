@@ -52,15 +52,17 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - Deterministic paper fill model for market entry/exit, gap-aware stops and PnL.
 - Stateful paper broker with event replay, account balance/equity, open positions, mark-to-market, daily loss, drawdown, stop monitoring and audited rejections.
 - Signed, expiring, single-use supervisor approvals with proposal fingerprinting and optional risk scaling.
+- Separate loopback supervisor process: broker has no signing key; per-agent bearer token authenticates review requests.
+- Deterministic supervisor gate checks agent identity, symbol allowlist and proposal freshness; approvals are signed by the supervisor process.
 - Read-only market-data check and verification CLI commands.
 
 ## Not implemented yet
 - Live provider reachability/quality validation from the intended Android/Termux or hosting environment.
 - Historical candle ingestion and tested Forex strategies.
 - Margin, leverage, financing/swap, rollover, partial fills and liquidity impact.
-- Supervisor agent service/state machine that issues approvals, agent probation/quarantine and reviewed circuit-breaker recovery.
+- Agent probation/quarantine, independent strategy review, full account-state reconciliation and reviewed circuit-breaker recovery.
 - Autonomous scheduling, model gateway and dashboard.
 - Live execution is excluded from v1.
 
 ## Important
-The paper broker is a library component, not an unattended trading service yet. Every entry requires a signed supervisor approval and both market-data sources; without either key/provider, entries fail closed. The supervisor service that issues approvals is not yet implemented. Do not start autonomous paper operation until both data sources are validated from the deployment runtime, the remaining execution costs are modelled, and the strategy passes out-of-sample and walk-forward evaluation. Never commit secrets; keep .env local and .env.example secret-free.
+The paper broker is a library component, not an unattended trading service yet. Every entry requires a signed supervisor approval and both market-data sources; without either service/provider, entries fail closed. Run `bath supervisor-serve` in a separate process with a private `.env.supervisor` file. Keep the signing key out of the broker's `.env`; the broker uses only its per-agent token to request review. The current supervisor is a deterministic first gate (agent token, symbol allowlist, proposal age and risk scaling), not yet an AI reviewer or full account-risk supervisor. Do not start autonomous paper operation until both data sources are validated from the deployment runtime, the remaining execution costs are modelled, and the strategy passes out-of-sample and walk-forward evaluation. Never commit secrets; keep .env local and .env.example secret-free.
