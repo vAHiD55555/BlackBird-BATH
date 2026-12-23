@@ -249,6 +249,10 @@ class CandleStore:
             raise RuntimeError("stored research dataset hash mismatch")
         if len(candles) != dataset["bar_count"]:
             raise RuntimeError("stored research dataset bar count mismatch")
+        if (series.gap_count != dataset["gap_count"]
+                or candles[0].open_time.isoformat() != dataset["first_open_time"]
+                or candles[-1].close_time.isoformat() != dataset["last_close_time"]):
+            raise RuntimeError("stored research dataset metadata mismatch")
         return series
 
     def verify_integrity(self) -> bool:
