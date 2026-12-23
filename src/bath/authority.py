@@ -166,3 +166,86 @@ class SupervisorAuthority:
         if not approval.nonce:
             raise SupervisorApprovalError("approval nonce is missing")
         return scale
+
+
+class SupervisorApprovalClient:
+    """Broker-side verifier client. It never loads or stores the HMAC signing key."""
+
+    def __init__(self, base_url: str, *, timeout_seconds: float = 2.0):
+        from urllib.parse import urlparse
+        parsed = urlparse(base_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("supervisor URL must be an absolute HTTP(S) URL")
+        if not 0.1 <= timeout_seconds <= 10:
+            raise ValueError("supervisor timeout must be between 0.1 and 10 seconds")
+        self.base_url = base_url.rstrip("/")
+        self.timeout_seconds = timeout_seconds
+
+    @classmethod
+    def from_env(cls):
+        load_dotenv()
+        url = os.getenv("BATH_SUPERVISOR_URL", "http://127.0.0.1:8765")
+        timeout = float(os.getenv("BATH_SUPERVISOR_TIMEOUT_SECONDS", "2"))
+        return cls(url, timeout_seconds=timeout)
+
+    def verify(self, approval: SupervisorApproval, proposal: TradeProposal,
+               *, now: datetime | None = None) -> Decimal:
+        from urllib.error import HTTPError, URLError
+        from urllib.request import Request, urlopen
+
+        if now is not None and now.tzinfo is None:
+            raise SupervisorApprovalError("broker clock must be timezone-aware")
+        payload = {
+            "approval": {
+                "proposal_id": approval.proposal_id,
+                "agent_id": approval.agent_id,
+                "reviewer_id": approval.reviewer_id,
+                "approved": approval.approved,
+                "risk_scale": approval.risk_scale,
+                "issued_at": approval.issued_at,
+                "expires_at": approval.expires_at,
+                "nonce": approval.nonce,
+                "proposal_fingerprint": approval.proposal_fingerprint,
+                "signature": approval.signature,
+            },
+            "proposal": {
+                "proposal_id": proposal.proposal_id,
+                "agent_id": proposal.agent_id,
+                "symbol": proposal.symbol,
+                "side": proposal.side.value,
+                "entry": proposal.entry,
+                "stop_loss": proposal.stop_loss,
+                "quantity": proposal.quantity,
+                "created_at": proposal.created_at.isoformat(),
+                "rationale": proposal.rationale,
+            },
+        }
+        request = Request(
+            self.base_url + "/v1/verify",
+            data=json.dumps(payload, separators=(",", ":")).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=self.timeout_seconds) as response:
+                result = json.loads(response.read(8193).decode("utf-8"))
+        except HTTPError as exc:
+            try:
+                result = json.loads(exc.read(8193).decode("utf-8"))
+                reason = result.get("error", "approval rejected")
+            except Exception:
+                reason = "supervisor rejected approval"
+            raise SupervisorApprovalError(str(reason)) from exc
+        except (URLError, TimeoutError, OSError, ValueError) as exc:
+            raise SupervisorApprovalError(
+                f"independent supervisor unavailable: {exc}"
+            ) from exc
+        if not isinstance(result, dict) or result.get("ok") is not True:
+            raise SupervisorApprovalError("supervisor returned an invalid response")
+        try:
+            scale = Decimal(str(result["risk_scale"]))
+        except (KeyError, InvalidOperation, ValueError, TypeError) as exc:
+            raise SupervisorApprovalError("supervisor response has invalid risk scale") from exc
+        if not scale.is_finite() or not 0 < scale <= 1:
+            raise SupervisorApprovalError("supervisor response risk scale is out of range")
+        return scale
