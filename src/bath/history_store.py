@@ -1,13 +1,15 @@
 """Immutable, content-addressed SQLite storage for normalized research candles."""
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from contextlib import contextmanager
+from decimal import InvalidOperation
 from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
 import sqlite3
 
-from .history import Candle, CandleSeries, TIMEFRAME_SECONDS
+from .history import Candle, CandleSeries
 
 
 @dataclass(frozen=True)
@@ -32,11 +34,19 @@ class CandleStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
+    @contextmanager
     def _connect(self):
         connection = sqlite3.connect(str(self.path), timeout=10)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys=ON")
-        return connection
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
 
     def _initialize(self):
         with self._connect() as connection:
@@ -142,6 +152,7 @@ class CandleStore:
             imported_at=imported_text,
         )
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             existing = connection.execute(
                 "SELECT * FROM datasets WHERE dataset_id=?", (digest,)
             ).fetchone()
@@ -244,6 +255,9 @@ class CandleStore:
         try:
             with self._connect() as connection:
                 check = connection.execute("PRAGMA integrity_check").fetchone()[0]
+                foreign_key_error = connection.execute("PRAGMA foreign_key_check").fetchone()
+                if foreign_key_error is not None:
+                    return False
                 ids = [
                     row["dataset_id"]
                     for row in connection.execute(
@@ -255,5 +269,5 @@ class CandleStore:
             for dataset_id in ids:
                 self.load_series(dataset_id)
             return True
-        except (sqlite3.DatabaseError, KeyError, ValueError, RuntimeError):
+        except (sqlite3.DatabaseError, KeyError, ValueError, RuntimeError, InvalidOperation):
             return False
