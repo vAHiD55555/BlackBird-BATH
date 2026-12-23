@@ -36,7 +36,9 @@ class InstrumentSpec:
     lot_step: Decimal = Decimal("0.01")
 
     def validate(self) -> None:
-        if not self.symbol.strip() or len(self.base_currency) != 3 or len(self.quote_currency) != 3:
+        if (not self.symbol.strip() or len(self.base_currency) != 3
+                or len(self.quote_currency) != 3
+                or not self.base_currency.isalpha() or not self.quote_currency.isalpha()):
             raise ValueError("valid symbol and three-letter currencies are required")
         for name in ("contract_size", "pip_size", "tick_size", "min_lot", "lot_step"):
             value = dec(getattr(self, name), name)
@@ -148,11 +150,15 @@ class ForexRiskCalculator:
 
         quantity = dec(lots, "lots")
         stop = dec(stop_loss, "stop_loss")
+        contract_size = dec(instrument.contract_size, "contract_size")
+        pip_size = dec(instrument.pip_size, "pip_size")
+        min_lot = dec(instrument.min_lot, "min_lot")
+        lot_step = dec(instrument.lot_step, "lot_step")
         slip = dec(slippage_pips_per_side, "slippage_pips_per_side")
         commission = dec(commission_per_lot_round_turn, "commission_per_lot_round_turn")
-        if quantity < instrument.min_lot:
+        if quantity < min_lot:
             raise ValueError("lots below minimum")
-        steps = quantity / instrument.lot_step
+        steps = quantity / lot_step
         if steps != steps.to_integral_value():
             raise ValueError("lots do not match lot step")
         if slip < 0 or commission < 0:
@@ -170,8 +176,8 @@ class ForexRiskCalculator:
         else:
             raise ValueError("unsupported trade side")
 
-        distance = abs(entry - stop) + (Decimal("2") * slip * instrument.pip_size)
-        units = instrument.contract_size * quantity
+        distance = abs(entry - stop) + (Decimal("2") * slip * pip_size)
+        units = contract_size * quantity
         price_risk = distance * units
         costs = commission * quantity
         factor = self._conversion_factor(instrument, account, conversion)
