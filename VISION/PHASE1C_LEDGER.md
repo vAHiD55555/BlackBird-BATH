@@ -17,4 +17,4 @@ Unit tests cover ordering, append, NaN rejection, immutable triggers, tamper det
 
 
 ## Automated verification
-The current ledger implementation passed the full 61-test Python 3.10 and Python 3.12 matrix. See [CI_STATUS.md](CI_STATUS.md).
+The current ledger implementation passed the full 73-test Python 3.10 and Python 3.12 matrix. See [CI_STATUS.md](CI_STATUS.md).
