@@ -323,6 +323,13 @@ class PaperBroker:
         if current.tzinfo is None:
             raise PaperExecutionRejected("broker clock must be timezone-aware")
         self._block_if_halted(proposal.proposal_id, current)
+        if proposal.proposal_id in self._used_proposal_ids:
+            self.ledger.append("paper.proposal_rejected", {
+                "proposal_id": proposal.proposal_id,
+                "reason": "proposal_id already consumed",
+                "timestamp": current.isoformat(),
+            })
+            raise PaperExecutionRejected("proposal_id already consumed")
         if approval is None:
             self.ledger.append("paper.proposal_rejected", {
                 "proposal_id": proposal.proposal_id,
@@ -360,13 +367,6 @@ class PaperBroker:
         self._used_approval_nonces.add(approval.nonce)
         effective_quantity = Decimal(str(proposal.quantity)) * risk_scale
         effective_proposal = replace(proposal, quantity=float(effective_quantity))
-        if proposal.proposal_id in self._used_proposal_ids:
-            self.ledger.append("paper.proposal_rejected", {
-                "proposal_id": proposal.proposal_id,
-                "reason": "proposal_id already consumed",
-                "timestamp": current.isoformat(),
-            })
-            raise PaperExecutionRejected("proposal_id already consumed")
         if self._positions:
             metrics = self.mark_to_market(now=current)
         else:
