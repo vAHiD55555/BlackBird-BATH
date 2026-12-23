@@ -249,3 +249,56 @@ class SupervisorApprovalClient:
         if not scale.is_finite() or not 0 < scale <= 1:
             raise SupervisorApprovalError("supervisor response risk scale is out of range")
         return scale
+
+
+    def request_approval(self, proposal: TradeProposal, *, agent_token: str) -> SupervisorApproval:
+        """Ask the isolated supervisor to review and sign a proposal."""
+        from urllib.error import HTTPError, URLError
+        from urllib.request import Request, urlopen
+
+        proposal.validate()
+        if not isinstance(agent_token, str) or len(agent_token.encode("utf-8")) < 32:
+            raise SupervisorApprovalError("agent token must be at least 32 bytes")
+        payload = {
+            "proposal": {
+                "proposal_id": proposal.proposal_id,
+                "agent_id": proposal.agent_id,
+                "symbol": proposal.symbol,
+                "side": proposal.side.value,
+                "entry": proposal.entry,
+                "stop_loss": proposal.stop_loss,
+                "quantity": proposal.quantity,
+                "created_at": proposal.created_at.isoformat(),
+                "rationale": proposal.rationale,
+            }
+        }
+        request = Request(
+            self.base_url + "/v1/approve",
+            data=json.dumps(payload, separators=(",", ":")).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "Authorization": "Bearer " + agent_token,
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=self.timeout_seconds) as response:
+                result = json.loads(response.read(8193).decode("utf-8"))
+        except HTTPError as exc:
+            try:
+                result = json.loads(exc.read(8193).decode("utf-8"))
+                reason = result.get("error", "supervisor rejected proposal")
+            except Exception:
+                reason = "supervisor rejected proposal"
+            raise SupervisorApprovalError(str(reason)) from exc
+        except (URLError, TimeoutError, OSError, ValueError) as exc:
+            raise SupervisorApprovalError(
+                f"independent supervisor unavailable: {exc}"
+            ) from exc
+        if not isinstance(result, dict) or result.get("ok") is not True:
+            raise SupervisorApprovalError("supervisor returned an invalid approval response")
+        try:
+            return SupervisorApproval(**result["approval"])
+        except (KeyError, TypeError) as exc:
+            raise SupervisorApprovalError("supervisor returned a malformed approval") from exc
