@@ -7,7 +7,7 @@ from bath.history import Candle, CandleSeries
 from bath.models import Side
 from bath.research import (
     BacktestConfig, BacktestEngine, SmaCrossStrategy, TradeSignal,
-    walk_forward_folds,
+    WalkForwardEvaluator, walk_forward_folds,
 )
 
 
@@ -189,3 +189,67 @@ def test_backtest_uses_observed_per_bar_spread_when_available():
     assert trade.exit_fill == Decimal("1.09875")
     assert trade.spread_cost == Decimal("5.100000")
     assert trade.net_pnl == Decimal("-26.690000")
+
+
+def test_backtest_can_run_only_a_test_window_with_prior_history_context():
+    class SignalAfterTwoBars:
+        def signal(self, closed_history):
+            if len(closed_history) == 2:
+                return TradeSignal(Side.BUY, Decimal("1.0990"))
+            return None
+
+    result = BacktestEngine().run(
+        standard_bars(), SignalAfterTwoBars(), start_index=1, end_index=3
+    )
+    assert len(result.trades) == 1
+    assert result.trades[0].entry_time == START + timedelta(minutes=2)
+    assert result.equity_curve[0].timestamp == START + timedelta(minutes=1)
+
+
+def test_backtest_rejects_invalid_test_window():
+    with pytest.raises(ValueError, match="window"):
+        BacktestEngine().run(
+            standard_bars(), OneShotStrategy(), start_index=2, end_index=3
+        )
+
+
+def test_walk_forward_evaluator_trains_on_past_and_trades_only_test_windows():
+    bars = tuple(
+        Candle(
+            "EURUSD", "H1", START + timedelta(hours=index),
+            Decimal("1.1000"), Decimal("1.1010"),
+            Decimal("1.0990"), Decimal("1.1000"),
+            source="walk-forward-fixture",
+        )
+        for index in range(100)
+    )
+    series = CandleSeries(
+        "EURUSD", "H1", bars, "walk-forward-fixture", price_type="mid"
+    )
+    seen_training = []
+
+    class NoSignal:
+        def signal(self, closed_history):
+            return None
+
+    def factory(training_series):
+        seen_training.append((
+            len(training_series.candles),
+            training_series.candles[-1].open_time,
+        ))
+        return NoSignal()
+
+    report = WalkForwardEvaluator().evaluate(
+        series, factory, train_bars=20, test_bars=10,
+        purge_bars=5, step_bars=10,
+    )
+    assert len(report.folds) == 7
+    assert all(item.training_bar_count == 20 for item in report.folds)
+    assert all(item.test_bar_count == 10 for item in report.folds)
+    assert seen_training[0][1] == START + timedelta(hours=19)
+    assert report.folds[0].fold.test_start == 25
+    assert report.folds[0].result.equity_curve[0].timestamp == bars[25].open_time
+    assert report.total_trades == 0
+    assert report.profitable_folds == 0
+    assert report.mean_fold_return == 0
+    assert report.worst_fold_drawdown == 0
