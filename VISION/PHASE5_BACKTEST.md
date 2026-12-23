@@ -24,10 +24,11 @@
 - Default slippage: 0.5 pips per side.
 - Default commission: USD 7 per lot round turn.
 - Risk sizing includes the configured spread, two-sided slippage and round-turn commission.
+- The engine accepts only explicitly declared mid-price candles. Bid/ask-only series are rejected rather than silently misinterpreted.
 - CSV data currently contains OHLC only; spread is a configurable assumption, not historical observed spread.
 
 ## Not implemented yet
-- Verified bid/ask history and time-varying spread reconstruction.
+- Bid/ask merge with time-varying spread reconstruction and execution on observed bid/ask sides.
 - Financing/swap, rollover, margin/leverage, partial fills and liquidity impact.
 - Multi-position portfolio and correlated exposure simulation.
 - Parameter search with strict nested walk-forward validation.
