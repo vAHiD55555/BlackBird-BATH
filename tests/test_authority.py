@@ -1,0 +1,94 @@
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+
+from bath.authority import (
+    SupervisorApprovalError, SupervisorAuthority,
+)
+from bath.models import Side, TradeProposal
+
+NOW = datetime.now(timezone.utc)
+SECRET = "test-supervisor-secret-at-least-32-bytes-long"
+
+
+def proposal(quantity=0.1):
+    return TradeProposal(
+        "approval-1", "trader-a", "EURUSD", Side.BUY,
+        1.1001, 1.0990, quantity, NOW,
+    )
+
+
+def test_valid_supervisor_approval_verifies_and_returns_risk_scale():
+    authority = SupervisorAuthority(SECRET)
+    item = proposal()
+    approval = authority.issue(
+        item, reviewer_id="supervisor-b", risk_scale="0.5", now=NOW
+    )
+    assert authority.verify(approval, item, now=NOW) == Decimal("0.5")
+
+
+def test_supervisor_cannot_approve_its_own_proposal():
+    with pytest.raises(SupervisorApprovalError, match="own proposal"):
+        SupervisorAuthority(SECRET).issue(
+            proposal(), reviewer_id="trader-a", now=NOW
+        )
+
+
+def test_expired_approval_is_rejected():
+    authority = SupervisorAuthority(SECRET)
+    item = proposal()
+    approval = authority.issue(
+        item, reviewer_id="supervisor-b",
+        now=NOW - timedelta(seconds=40), ttl_seconds=30,
+    )
+    with pytest.raises(SupervisorApprovalError, match="expired"):
+        authority.verify(approval, item, now=NOW)
+
+
+def test_modified_proposal_is_rejected():
+    authority = SupervisorAuthority(SECRET)
+    item = proposal()
+    approval = authority.issue(item, reviewer_id="supervisor-b", now=NOW)
+    modified = replace(item, quantity=0.2)
+    with pytest.raises(SupervisorApprovalError, match="changed"):
+        authority.verify(approval, modified, now=NOW)
+
+
+def test_tampered_signature_is_rejected():
+    authority = SupervisorAuthority(SECRET)
+    item = proposal()
+    approval = authority.issue(item, reviewer_id="supervisor-b", now=NOW)
+    tampered = replace(approval, signature="0" * 64)
+    with pytest.raises(SupervisorApprovalError, match="signature"):
+        authority.verify(tampered, item, now=NOW)
+
+
+def test_rejected_supervisor_decision_cannot_be_used():
+    authority = SupervisorAuthority(SECRET)
+    item = proposal()
+    approval = authority.issue(
+        item, reviewer_id="supervisor-b", approved=False, now=NOW
+    )
+    with pytest.raises(SupervisorApprovalError, match="rejected"):
+        authority.verify(approval, item, now=NOW)
+
+
+@pytest.mark.parametrize("scale", ["0", "-1", "1.01", "NaN", "Infinity"])
+def test_invalid_risk_scale_is_rejected(scale):
+    with pytest.raises(SupervisorApprovalError, match="risk scale"):
+        SupervisorAuthority(SECRET).issue(
+            proposal(), reviewer_id="supervisor-b", risk_scale=scale, now=NOW
+        )
+
+
+def test_short_secret_is_rejected():
+    with pytest.raises(ValueError, match="32 bytes"):
+        SupervisorAuthority("too-short")
+
+
+def test_supervisor_key_must_be_configured(monkeypatch):
+    monkeypatch.delenv("BATH_SUPERVISOR_HMAC_KEY", raising=False)
+    with pytest.raises(SupervisorApprovalError, match="not configured|missing"):
+        SupervisorAuthority.from_env()
