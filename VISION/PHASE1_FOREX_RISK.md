@@ -25,3 +25,7 @@ When the instrument quote currency equals the account currency, conversion is ex
 3. Add a market-data gateway contract, provider timestamp semantics and stale/future-data tests.
 4. Implement a paper-only broker with deterministic fills and separately itemized spread, slippage, commission and financing.
 5. Add an independent supervisor and append-only tamper-evident audit chain.
+
+
+## Automated verification
+Latest GitHub Actions matrix completed successfully: 33 tests passed on Python 3.10 and 33 tests passed on Python 3.12. See [CI_STATUS.md](CI_STATUS.md).
