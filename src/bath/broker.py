@@ -749,9 +749,12 @@ class PaperBroker:
                 else ask >= position.stop_loss
             )
             if triggered:
-                conversion = self._conversion(
-                    position.instrument, current if explicit_clock else None
-                )
+                try:
+                    conversion = self._conversion(
+                        position.instrument, current if explicit_clock else None
+                    )
+                except (MarketDataError, PaperExecutionRejected, ValueError):
+                    continue
                 if not explicit_clock:
                     current = datetime.now(timezone.utc)
                 results.append(self._close_position_with_data(
