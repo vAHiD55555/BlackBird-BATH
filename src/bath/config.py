@@ -1,5 +1,7 @@
 from dataclasses import dataclass
+import math
 import os
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -32,11 +34,11 @@ class Settings:
             raise ValueError("BATH_ENV must be development, test, or production")
         if not self.db_path.strip():
             raise ValueError("BATH_DB_PATH cannot be empty")
-        if self.initial_equity <= 0:
-            raise ValueError("initial_equity must be positive")
+        if not math.isfinite(self.initial_equity) or self.initial_equity <= 0:
+            raise ValueError("initial_equity must be finite and positive")
         for name in ("risk_per_trade", "max_open_risk", "daily_loss_limit", "max_drawdown"):
             value = getattr(self, name)
-            if not 0 < value < 1:
-                raise ValueError(f"{name} must be between 0 and 1")
+            if not math.isfinite(value) or not 0 < value < 1:
+                raise ValueError(f"{name} must be finite and between 0 and 1")
         if self.risk_per_trade > self.max_open_risk:
             raise ValueError("risk_per_trade cannot exceed max_open_risk")
