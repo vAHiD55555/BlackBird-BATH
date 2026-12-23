@@ -64,7 +64,7 @@ class PaperExecutionModel:
     def exit_fill(self, *, snapshot: MarketSnapshot, instrument: InstrumentSpec,
                   position_side: Side, slippage_pips_per_side: Number = "0",
                   now: datetime | None = None) -> PaperFill:
-        bid, ask, _ = self._validate(snapshot, instrument, now)
+        bid, ask, executed_at = self._validate(snapshot, instrument, now)
         slip = self._slippage(instrument, slippage_pips_per_side)
         if position_side == Side.BUY:
             return PaperFill(position_side, bid - slip, executed_at, "market_exit", slip)
@@ -76,7 +76,7 @@ class PaperExecutionModel:
                   position_side: Side, stop_loss: Number,
                   slippage_pips_per_side: Number = "0",
                   now: datetime | None = None) -> PaperFill:
-        bid, ask, _ = self._validate(snapshot, instrument, now)
+        bid, ask, executed_at = self._validate(snapshot, instrument, now)
         stop = dec(stop_loss, "stop_loss")
         if stop <= 0:
             raise ValueError("stop_loss must be positive")
