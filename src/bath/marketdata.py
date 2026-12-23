@@ -4,6 +4,7 @@ The BiQuote adapter is an indicative-data integration only. It never submits
 orders. All remote data is treated as untrusted and must pass local validation.
 """
 from datetime import datetime, timezone
+from dataclasses import dataclass
 from decimal import Decimal
 import json
 import math
@@ -254,10 +255,13 @@ class DataQualityGate:
     """Requires an independent mid-price cross-check before paper approval."""
 
     def __init__(self, *, max_timestamp_skew_seconds: int = 90,
+                 max_primary_age_seconds: int = 10,
                  max_divergence_pips: Number = "3"):
-        if max_timestamp_skew_seconds <= 0 or dec(max_divergence_pips, "max_divergence_pips") <= 0:
+        if (max_timestamp_skew_seconds <= 0 or max_primary_age_seconds <= 0
+                or dec(max_divergence_pips, "max_divergence_pips") <= 0):
             raise ValueError("data quality thresholds must be positive")
         self.max_timestamp_skew_seconds = max_timestamp_skew_seconds
+        self.max_primary_age_seconds = max_primary_age_seconds
         self.max_divergence_pips = dec(max_divergence_pips, "max_divergence_pips")
 
     def compare(self, primary: MarketSnapshot, secondary: MarketMidSnapshot,
@@ -275,13 +279,18 @@ class DataQualityGate:
         s_age = (current.astimezone(timezone.utc) - secondary.timestamp.astimezone(timezone.utc)).total_seconds()
         if p_age < 0 or s_age < 0:
             raise MarketDataError("future data rejected by quality gate")
+        if p_age > self.max_primary_age_seconds:
+            raise MarketDataError("primary market data is stale")
         if s_age > self.max_timestamp_skew_seconds:
             raise MarketDataError("secondary market data is stale")
         skew = abs((primary.timestamp - secondary.timestamp).total_seconds())
         if skew > self.max_timestamp_skew_seconds:
             raise MarketDataError("market data timestamps are not aligned")
+        secondary_mid = dec(secondary.mid, "secondary_mid")
+        if secondary_mid <= 0 or not secondary.source.strip():
+            raise MarketDataError("secondary market data is invalid")
         primary_mid = (Decimal(str(primary.bid)) + Decimal(str(primary.ask))) / Decimal("2")
-        divergence = abs(primary_mid - secondary.mid) / pip
+        divergence = abs(primary_mid - secondary_mid) / pip
         if divergence > self.max_divergence_pips:
             raise MarketDataError("independent market data divergence exceeds threshold")
         return DataQualityReport(
