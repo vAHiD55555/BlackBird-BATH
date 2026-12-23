@@ -189,3 +189,19 @@ def test_backtest_cli_aggregates_bid_ask_ticks_before_research(tmp_path, monkeyp
     assert '"price_type": "mid"' in output
     assert '"bar_count": 5' in output
     assert '"trade_count": 0' in output
+
+
+def test_marketdata_verify_cli_keeps_legacy_positional_pip_size(monkeypatch, capsys):
+    import sys
+    monkeypatch.setattr(
+        cli, "marketdata_verify",
+        lambda symbol, pip_size: {
+            "status": "verified", "symbol": symbol, "pip_size": pip_size,
+            "live_execution": False,
+        },
+    )
+    monkeypatch.setattr(
+        sys, "argv", ["bath", "marketdata-verify", "EURUSD", "0.0001"]
+    )
+    cli.main()
+    assert '"pip_size": "0.0001"' in capsys.readouterr().out
