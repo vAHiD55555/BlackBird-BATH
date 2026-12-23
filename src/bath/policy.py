@@ -71,6 +71,7 @@ class PolicyEngine:
                        equity: float, current_open_risk: float = 0.0,
                        daily_loss: float = 0.0, drawdown: float = 0.0,
                        conversion: ConversionRate | None = None,
+                       secondary_mid: MarketMidSnapshot | None = None,
                        slippage_pips_per_side: str = "0",
                        commission_per_lot_round_turn_account: str = "0",
                        supervisor_available: bool = True) -> PolicyDecision:
