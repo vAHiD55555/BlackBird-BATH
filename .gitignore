@@ -1,4 +1,7 @@
 .env
+.env.*
+!.env.example
+!.env.supervisor.example
 .venv/
 __pycache__/
 .pytest_cache/
@@ -8,4 +11,3 @@ __pycache__/
 *.sqlite3-wal
 data/
 reports/
-\n.env.supervisor\n.env.supervisor.*\n!.env.supervisor.example\n
