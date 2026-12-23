@@ -88,7 +88,7 @@ def test_candle_store_detects_out_of_band_content_tampering(tmp_path):
     with sqlite3.connect(store.path) as connection:
         connection.execute("DROP TRIGGER candles_immutable_update")
         connection.execute(
-            "UPDATE candles SET close='1.2345' WHERE dataset_id=? AND ordinal=0",
+            "UPDATE candles SET close='1.1006' WHERE dataset_id=? AND ordinal=0",
             (info.dataset_id,),
         )
     assert not store.verify_integrity()
