@@ -230,3 +230,10 @@ def test_supervisor_policy_rejects_missing_or_short_agent_credentials():
         SupervisorReviewPolicy(agent_tokens={})
     with pytest.raises(ValueError, match="32 bytes"):
         SupervisorReviewPolicy(agent_tokens={"trader-a": "short"})
+
+
+def test_remote_supervisor_url_requires_https():
+    from bath.authority import SupervisorApprovalClient
+    with pytest.raises(ValueError, match="require HTTPS"):
+        SupervisorApprovalClient("http://supervisor.example:8765")
+    assert SupervisorApprovalClient("https://supervisor.example:8765")
