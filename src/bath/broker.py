@@ -321,12 +321,7 @@ class PaperBroker:
             })
             raise PaperExecutionRejected("proposal_id already consumed")
         if self._positions:
-            metrics = self._last_metrics
-            if metrics is None:
-                raise PaperExecutionRejected("mark_to_market required before another entry")
-            age = (current - metrics.timestamp).total_seconds()
-            if age < 0 or age > self.execution.max_quote_age_seconds:
-                raise PaperExecutionRejected("account marks are stale; mark_to_market again")
+            metrics = self.mark_to_market(now=current)
         else:
             metrics = self._metrics_without_positions(current)
         self._block_if_halted(proposal.proposal_id, current)
