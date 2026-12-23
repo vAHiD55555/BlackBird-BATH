@@ -5,7 +5,6 @@ orders. All remote data is treated as untrusted and must pass local validation.
 """
 from datetime import datetime, timezone
 from decimal import Decimal
-from email.utils import parsedate_to_datetime
 import json
 import math
 import re
@@ -57,7 +56,9 @@ class BiQuoteProvider:
         return parsed.astimezone(timezone.utc)
 
     def _get_payload(self, symbol: str) -> dict:
-        if not isinstance(symbol, str):\n            raise MarketDataError("Forex symbol must be text")\n        normalized = symbol.upper()
+        if not isinstance(symbol, str):
+            raise MarketDataError("Forex symbol must be text")
+        normalized = symbol.upper()
         if not re.fullmatch(r"[A-Z]{6}", normalized):
             raise MarketDataError("Forex symbol must contain exactly six letters")
         request = Request(
