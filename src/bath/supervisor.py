@@ -52,11 +52,16 @@ class SupervisorReviewPolicy:
                  governance: SupervisorGovernance | None = None):
         from decimal import Decimal, InvalidOperation
 
+        if not isinstance(agent_tokens, dict):
+            raise ValueError("supervisor agent tokens must be a mapping")
         self.agent_tokens = dict(agent_tokens)
         if not self.agent_tokens:
             raise ValueError("at least one supervisor agent token is required")
-        if any(not key.strip() or len(value.encode("utf-8")) < 32
-               for key, value in self.agent_tokens.items()):
+        if any(
+            not isinstance(key, str) or not key.strip()
+            or not isinstance(value, str) or len(value.encode("utf-8")) < 32
+            for key, value in self.agent_tokens.items()
+        ):
             raise ValueError("agent IDs and tokens must be valid; tokens need 32 bytes")
         self.allowed_symbols = {
             s.strip().upper() for s in (allowed_symbols or {"EURUSD", "GBPUSD"})
@@ -72,7 +77,7 @@ class SupervisorReviewPolicy:
             raise ValueError("invalid supervisor risk scale") from exc
         if not scale.is_finite() or not 0 < scale <= 1:
             raise ValueError("supervisor risk scale must be greater than 0 and at most 1")
-        if not reviewer_id.strip():
+        if not isinstance(reviewer_id, str) or not reviewer_id.strip():
             raise ValueError("supervisor reviewer ID is required")
         self.max_proposal_age_seconds = max_proposal_age_seconds
         self.risk_scale = str(scale)
