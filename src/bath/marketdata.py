@@ -57,7 +57,7 @@ class BiQuoteProvider:
         return parsed.astimezone(timezone.utc)
 
     def _get_payload(self, symbol: str) -> dict:
-        normalized = symbol.upper()
+        if not isinstance(symbol, str):\n            raise MarketDataError("Forex symbol must be text")\n        normalized = symbol.upper()
         if not re.fullmatch(r"[A-Z]{6}", normalized):
             raise MarketDataError("Forex symbol must contain exactly six letters")
         request = Request(
@@ -92,10 +92,10 @@ class BiQuoteProvider:
             raise MarketDataError("market is not open")
         if payload.get("stale") is not False:
             raise MarketDataError("provider marks quote stale or freshness unknown")
-        try:
-            provider_age = float(payload["quoteAgeSeconds"])
-        except (KeyError, TypeError, ValueError) as exc:
-            raise MarketDataError("provider quote age missing or invalid") from exc
+        raw_age = payload.get("quoteAgeSeconds")
+        if isinstance(raw_age, bool) or not isinstance(raw_age, (int, float)):
+            raise MarketDataError("provider quote age missing or invalid")
+        provider_age = float(raw_age)
         if not math.isfinite(provider_age) or provider_age < 0:
             raise MarketDataError("provider quote age is invalid")
         if provider_age > self.max_quote_age_seconds:
@@ -112,11 +112,12 @@ class BiQuoteProvider:
         source = payload.get("source")
         if not isinstance(source, str) or not source.strip():
             raise MarketDataError("provider source missing")
-        try:
-            bid = float(payload["bid"])
-            ask = float(payload["ask"])
-        except (KeyError, TypeError, ValueError) as exc:
-            raise MarketDataError("provider bid/ask missing or invalid") from exc
+        raw_bid, raw_ask = payload.get("bid"), payload.get("ask")
+        if (isinstance(raw_bid, bool) or isinstance(raw_ask, bool)
+                or not isinstance(raw_bid, (int, float))
+                or not isinstance(raw_ask, (int, float))):
+            raise MarketDataError("provider bid/ask missing or invalid")
+        bid, ask = float(raw_bid), float(raw_ask)
         snapshot = MarketSnapshot(
             symbol=expected, bid=bid, ask=ask, timestamp=timestamp,
             source=f"biquote:{source.strip()}", is_final=True,
