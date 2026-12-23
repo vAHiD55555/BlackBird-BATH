@@ -1,15 +1,18 @@
 # CI status
 
-## Previous verified snapshot
-- GitHub Actions run 97: Python 3.10 — 61 passed; Python 3.12 — 61 passed.
-- That run predates the independent Twelve Data mid-price adapter, .env loader, dual-source policy requirement and updated market-data tests.
+## Latest verified run
+- GitHub Actions run 156.
+- Python 3.10: PASS — 73 tests passed.
+- Python 3.12: PASS — 73 tests passed.
+- Validated commit: 1e26ca3bc138513f3748b77ba51ff3ebd2619dab.
+- Includes the independent Twelve Data mid-price adapter, .env loading, dual-source policy requirement and adverse-side Forex conversion.
 
-## Current state
-The current branch now requires:
-- Fresh primary bid/ask data from BiQuote.
-- A separate, recent Twelve Data 1-minute mid-price snapshot.
-- Distinct provider identifiers, timestamp alignment and maximum 3-pip divergence.
-- Missing/invalid/stale secondary data => policy rejection.
-- API key loaded only from local .env; no key is committed.
+## Safety regressions found and corrected
+- Generic Forex policy fails closed without contract/account metadata.
+- Forex policy now requires a fresh, distinct secondary market-data source.
+- CI caught malformed escaped newlines in the market-data protocol and policy tests; corrected before the green run.
+- CI caught incorrect conversion-side assumptions; stop-loss liabilities now use ask for direct quote/account conversion and reciprocal bid for inverse account/quote conversion.
+- Ledger tests cover migration, immutable triggers, tamper detection and append lockout.
 
-A fresh Python 3.10/3.12 CI matrix is required. Do not treat run 97 as validation of the current branch head.
+## Scope of verification
+The 73 tests cover deterministic calculations, policy boundaries, provider parsing, stale/future/closed data rejection, independent-source divergence, simulated HTTP responses, .env loading, ledger integrity and read-only CLI output. They do not prove live provider availability, data quality, network reachability from Iran, or paper-broker execution quality.
