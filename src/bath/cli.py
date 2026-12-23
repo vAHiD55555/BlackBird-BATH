@@ -11,7 +11,7 @@ from .ledger import EventLedger
 from .broker import sync_pending_supervisor_outcomes
 from .history import CsvCandleProvider, DukascopyTickCsvProvider
 from .history_store import CandleStore
-from .research import BacktestConfig, BacktestEngine, SmaCrossStrategy
+from .research import BacktestConfig, BacktestEngine, SmaCrossStrategy, WalkForwardEvaluator
 from .marketdata import (
     BiQuoteProvider, DataQualityGate, MarketDataError, TwelveDataMidProvider,
 )
@@ -94,7 +94,7 @@ def supervisor_sync(settings: Settings) -> dict:
 def main():
     parser = argparse.ArgumentParser(prog="bath")
     parser.add_argument(
-        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "generate-agent-token", "generate-broker-token", "supervisor-serve", "supervisor-sync", "history-check", "backtest", "history-import"]
+        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "generate-agent-token", "generate-broker-token", "supervisor-serve", "supervisor-sync", "history-check", "backtest", "history-import", "walk-forward"]
     )
     parser.add_argument("symbol", nargs="?")
     parser.add_argument("verify_pip_size", nargs="?")
@@ -113,6 +113,10 @@ def main():
     parser.add_argument("--spread-pips", default="1.2")
     parser.add_argument("--slippage-pips-per-side", default="0.5")
     parser.add_argument("--commission-per-lot", default="7")
+    parser.add_argument("--train-bars", type=int, default=500)
+    parser.add_argument("--test-bars", type=int, default=100)
+    parser.add_argument("--purge-bars", type=int, default=20)
+    parser.add_argument("--step-bars", type=int)
     args = parser.parse_args()
     if args.command in {"generate-supervisor-key", "generate-agent-token", "generate-broker-token"}:
         print(SupervisorAuthority.generate_secret())
@@ -168,6 +172,87 @@ def main():
             "first_open_time": info.first_open_time,
             "last_close_time": info.last_close_time,
             "store": args.store_path,
+            "live_execution": False,
+        }, indent=2))
+        return
+    if args.command == "walk-forward":
+        source_count = sum(bool(value) for value in (
+            args.csv_path, args.tick_csv_path, args.dataset_id
+        ))
+        if not args.symbol or source_count != 1:
+            parser.error("walk-forward requires SYMBOL and exactly one of --csv, --ticks or --dataset-id")
+        try:
+            if args.dataset_id:
+                series = CandleStore(args.store_path).load_series(args.dataset_id)
+                if series.symbol != args.symbol.strip().upper():
+                    raise ValueError("dataset symbol does not match requested symbol")
+            elif args.tick_csv_path:
+                series = DukascopyTickCsvProvider().load_candles(
+                    args.tick_csv_path, symbol=args.symbol,
+                    timeframe=args.timeframe, pip_size=args.pip_size,
+                )
+            else:
+                series = CsvCandleProvider().load(
+                    args.csv_path, symbol=args.symbol, timeframe=args.timeframe,
+                    price_type=args.price_type,
+                )
+            strategy_factory = lambda training: SmaCrossStrategy(
+                fast_period=args.fast, slow_period=args.slow,
+                stop_distance_pips=args.stop_pips, pip_size=args.pip_size,
+            )
+            config = BacktestConfig(
+                initial_equity=Decimal(args.initial_equity),
+                risk_per_trade=Decimal(args.risk_per_trade),
+                pip_size=Decimal(args.pip_size),
+                spread_pips=Decimal(args.spread_pips),
+                slippage_pips_per_side=Decimal(args.slippage_pips_per_side),
+                commission_per_lot_round_turn=Decimal(args.commission_per_lot),
+            )
+            report = WalkForwardEvaluator(config).evaluate(
+                series, strategy_factory,
+                train_bars=args.train_bars,
+                test_bars=args.test_bars,
+                purge_bars=args.purge_bars,
+                step_bars=args.step_bars,
+            )
+        except (OSError, ValueError, InvalidOperation, KeyError, RuntimeError, sqlite3.DatabaseError) as exc:
+            print(json.dumps({
+                "status": "invalid_walk_forward_input",
+                "reason": str(exc),
+                "research_only": True,
+                "live_execution": False,
+            }, indent=2))
+            raise SystemExit(2)
+        print(json.dumps({
+            "status": "ok",
+            "strategy": "sma-crossover-baseline",
+            "symbol": series.symbol,
+            "timeframe": series.timeframe,
+            "source": series.source,
+            "dataset_id": args.dataset_id,
+            "fold_count": len(report.folds),
+            "total_trades": report.total_trades,
+            "total_net_pnl": str(report.total_net_pnl),
+            "profitable_folds": report.profitable_folds,
+            "mean_fold_return": str(report.mean_fold_return),
+            "worst_fold_drawdown": str(report.worst_fold_drawdown),
+            "no_trade_baseline_net_pnl": "0",
+            "folds": [
+                {
+                    "train_start": item.fold.train_start,
+                    "train_end": item.fold.train_end,
+                    "test_start": item.fold.test_start,
+                    "test_end": item.fold.test_end,
+                    "training_bars": item.training_bar_count,
+                    "test_bars": item.test_bar_count,
+                    "trades": len(item.result.trades),
+                    "net_pnl": str(item.result.net_pnl),
+                    "return_fraction": str(item.result.total_return_fraction),
+                    "max_drawdown_fraction": str(item.result.max_drawdown_fraction),
+                }
+                for item in report.folds
+            ],
+            "research_only": True,
             "live_execution": False,
         }, indent=2))
         return
