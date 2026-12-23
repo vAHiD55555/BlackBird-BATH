@@ -64,3 +64,11 @@ def test_generate_agent_token_command_prints_secret(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["bath", "generate-agent-token"])
     cli.main()
     assert capsys.readouterr().out.strip() == "generated-agent-token"
+
+
+def test_generate_broker_token_command_prints_secret(monkeypatch, capsys):
+    import sys
+    monkeypatch.setattr(cli.SupervisorAuthority, "generate_secret", lambda: "generated-broker-token")
+    monkeypatch.setattr(sys, "argv", ["bath", "generate-broker-token"])
+    cli.main()
+    assert capsys.readouterr().out.strip() == "generated-broker-token"
