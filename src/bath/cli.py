@@ -8,6 +8,7 @@ from .authority import SupervisorAuthority, SupervisorApprovalClient
 from .supervisor import serve as serve_supervisor
 from .ledger import EventLedger
 from .broker import sync_pending_supervisor_outcomes
+from .history import CsvCandleProvider
 from .marketdata import (
     BiQuoteProvider, DataQualityGate, MarketDataError, TwelveDataMidProvider,
 )
@@ -90,10 +91,12 @@ def supervisor_sync(settings: Settings) -> dict:
 def main():
     parser = argparse.ArgumentParser(prog="bath")
     parser.add_argument(
-        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "generate-agent-token", "generate-broker-token", "supervisor-serve", "supervisor-sync"]
+        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "generate-agent-token", "generate-broker-token", "supervisor-serve", "supervisor-sync", "history-check"]
     )
     parser.add_argument("symbol", nargs="?")
     parser.add_argument("pip_size", nargs="?")
+    parser.add_argument("--csv", dest="csv_path")
+    parser.add_argument("--timeframe", default="H1")
     args = parser.parse_args()
     if args.command in {"generate-supervisor-key", "generate-agent-token", "generate-broker-token"}:
         print(SupervisorAuthority.generate_secret())
@@ -113,6 +116,25 @@ def main():
             print(json.dumps({"status": "error", "reason": str(exc)}, indent=2))
             raise SystemExit(2)
         print(json.dumps(result, indent=2))
+        return
+    if args.command == "history-check":
+        if not args.symbol or not args.csv_path:
+            parser.error("history-check requires SYMBOL and --csv PATH")
+        series = CsvCandleProvider().load(
+            args.csv_path, symbol=args.symbol, timeframe=args.timeframe
+        )
+        print(json.dumps({
+            "status": "ok",
+            "symbol": series.symbol,
+            "timeframe": series.timeframe,
+            "candle_count": len(series.candles),
+            "gap_count": series.gap_count,
+            "first_open_time": series.candles[0].open_time.isoformat(),
+            "last_close_time": series.candles[-1].close_time.isoformat(),
+            "only_fully_closed_candles": True,
+            "no_lookahead_view": True,
+            "live_execution": False,
+        }, indent=2))
         return
     if not args.symbol:
         parser.error(f"{args.command} requires a Forex symbol, e.g. EURUSD")
