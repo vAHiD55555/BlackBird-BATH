@@ -149,6 +149,9 @@ class BacktestEngine:
         self.config.validate()
 
     def _spread(self, bar: Candle) -> Decimal:
+        if (bar.spread_pip_size is not None
+                and bar.spread_pip_size != self.config.pip_size):
+            raise ValueError("observed spread pip-size does not match backtest pip_size")
         return bar.spread_pips if bar.spread_pips is not None else self.config.spread_pips
 
     def _lots(self, equity: Decimal, entry: Decimal,
