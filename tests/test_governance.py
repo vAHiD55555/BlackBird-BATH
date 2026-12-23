@@ -80,3 +80,16 @@ def test_unregistered_agent_is_disabled_and_cannot_report_outcomes(tmp_path):
     assert g.state("unknown") == AgentState.DISABLED
     with pytest.raises(ValueError, match="unregistered"):
         g.record_outcome("unknown", success=False)
+
+
+def test_probation_success_counter_resets_after_failure(tmp_path):
+    g = governance(tmp_path, probation_successes=2)
+    g.register_agent("trader-a")
+    g.record_outcome("trader-a", success=False)
+    g.record_outcome("trader-a", success=True)
+    g.record_outcome("trader-a", success=False)
+    assert g.state("trader-a") == AgentState.PROBATION
+    g.record_outcome("trader-a", success=True)
+    assert g.state("trader-a") == AgentState.PROBATION
+    g.record_outcome("trader-a", success=True)
+    assert g.state("trader-a") == AgentState.ACTIVE
