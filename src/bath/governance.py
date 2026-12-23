@@ -34,6 +34,7 @@ class SupervisorGovernance:
         self._outcomes: dict[str, deque[bool]] = {}
         self._consecutive_failures: dict[str, int] = {}
         self._probation_successes: dict[str, int] = {}
+        self._reported_ids: set[str] = set()
         self._rebuild()
 
     def _rebuild(self) -> None:
@@ -61,6 +62,8 @@ class SupervisorGovernance:
                         self._outcomes[agent_id].clear()
                         self._consecutive_failures[agent_id] = 0
             elif kind == "supervisor.agent_outcome":
+                if data.get("report_id"):
+                    self._reported_ids.add(data["report_id"])
                 self._apply_outcome(
                     agent_id, bool(data["success"]), bool(data.get("critical", False)),
                     persist=False,
@@ -88,17 +91,26 @@ class SupervisorGovernance:
         return tuple(self._outcomes.get(agent_id, ()))
 
     def record_outcome(self, agent_id: str, *, success: bool,
-                       critical: bool = False, reason: str = "") -> AgentState:
+                       critical: bool = False, reason: str = "",
+                       report_id: str | None = None) -> AgentState:
         if agent_id not in self._states:
             raise ValueError("unregistered agent")
         if not isinstance(success, bool) or not isinstance(critical, bool):
             raise ValueError("outcome flags must be booleans")
+        if report_id is not None:
+            if not isinstance(report_id, str) or not report_id.strip():
+                raise ValueError("report_id must be non-empty text")
+            if report_id in self._reported_ids:
+                return self.state(agent_id)
         self.ledger.append("supervisor.agent_outcome", {
             "agent_id": agent_id,
             "success": success,
             "critical": critical,
             "reason": str(reason)[:500],
+            "report_id": report_id,
         })
+        if report_id is not None:
+            self._reported_ids.add(report_id)
         return self._apply_outcome(agent_id, success, critical, persist=True)
 
     def _apply_outcome(self, agent_id: str, success: bool,
