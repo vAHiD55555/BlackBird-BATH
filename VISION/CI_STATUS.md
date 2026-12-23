@@ -1,9 +1,9 @@
 # CI status
 
 ## Latest verified run
-- GitHub Actions push run 51433215079 and pull-request run 51433225371.
-- Validated commit: `f109612138b86ec5e44813d7fb6a028979412bce`.
-- Python 3.10: PASS — 221 tests passed.
+- GitHub Actions push run 51433662938 and pull-request run 51433667972.
+- Validated commit: `df947e7b3bd94ae114e22cf30d90eeef2544badb`.
+- Python 3.10: PASS — 222 tests passed.
 - Python 3.12: PASS — 220 tests passed.
 - No live execution path is included or enabled.
 
@@ -18,6 +18,7 @@
 - Instrument base/quote currencies must match the six-letter symbol; inverse conversion is validated before reciprocal calculation.
 - JPY pip-size defaults are pair-aware in research CLI; users can override explicitly.
 - Backtest maximum lot caps are applied before lot-step rounding.
+- Walk-forward reports expose gross PnL and spread, slippage and commission costs per fold and in aggregate.
 - Observed spread pip-size must match the backtest pip-size; the immutable store preserves per-candle source and spread units.
 - Candle intervals cannot overlap; early Unix epoch seconds and milliseconds are parsed.
 - Paper fill timestamps use the execution clock, not the quote-generation timestamp.
