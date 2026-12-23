@@ -3,8 +3,12 @@ from decimal import Decimal
 
 from bath.config import Settings
 from bath.forex import AccountSpec, ConversionRate, InstrumentSpec
-from bath.models import MarketSnapshot, Side, TradeProposal
+from bath.models import MarketSnapshot, Side, TradeProposal\nfrom bath.marketdata import MarketMidSnapshot
 from bath.policy import PolicyEngine
+
+
+def _mid(symbol, value, now):
+    return MarketMidSnapshot(symbol, Decimal(value), now, "twelvedata:mid_1min")
 
 
 def test_forex_policy_uses_contract_aware_risk_and_blocks_over_limit():
@@ -16,7 +20,7 @@ def test_forex_policy_uses_contract_aware_risk_and_blocks_over_limit():
         proposal, quote, InstrumentSpec("EURUSD", "EUR", "USD", Decimal("100000"), Decimal("0.0001"), Decimal("0.00001"), Decimal("0.01"), Decimal("0.01")),
         AccountSpec("USD"), equity=10_000,
         slippage_pips_per_side="0.5",
-        commission_per_lot_round_turn_account="7",
+        commission_per_lot_round_turn_account="7",\n        secondary_mid=_mid("EURUSD", "1.1000", now),
     )
     assert decision.approved
     assert decision.estimated_risk_amount > 0
@@ -90,3 +94,19 @@ def test_forex_policy_blocks_aggregate_open_risk_cap():
     )
     assert not decision.approved
     assert decision.reason == "aggregate_open_risk_exceeded"
+
+
+def test_forex_policy_requires_independent_secondary_source():
+    now = datetime.now(timezone.utc)
+    quote = MarketSnapshot("EURUSD", 1.0999, 1.1001, now, "test-feed")
+    proposal = TradeProposal("p7", "trader-a", "EURUSD", Side.BUY,
+                             1.1001, 1.0990, 0.10, now)
+    decision = PolicyEngine(Settings()).evaluate_forex(
+        proposal, quote,
+        InstrumentSpec("EURUSD", "EUR", "USD", Decimal("100000"),
+                       Decimal("0.0001"), Decimal("0.00001"),
+                       Decimal("0.01"), Decimal("0.01")),
+        AccountSpec("USD"), equity=10_000,
+    )
+    assert not decision.approved
+    assert decision.reason == "independent_data_source_missing"
