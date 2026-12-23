@@ -75,6 +75,8 @@ class CandleStore:
                     close TEXT NOT NULL,
                     volume TEXT,
                     spread_pips TEXT,
+                    candle_source TEXT NOT NULL DEFAULT 'csv',
+                    spread_pip_size TEXT,
                     PRIMARY KEY(dataset_id, ordinal),
                     UNIQUE(dataset_id, open_time),
                     FOREIGN KEY(dataset_id) REFERENCES datasets(dataset_id)
@@ -98,6 +100,19 @@ class CandleStore:
                     SELECT RAISE(ABORT, 'candle records are immutable');
                 END;
             """)
+            columns = {
+                row["name"] for row in connection.execute(
+                    "PRAGMA table_info(candles)"
+                ).fetchall()
+            }
+            if "candle_source" not in columns:
+                connection.execute(
+                    "ALTER TABLE candles ADD COLUMN candle_source TEXT NOT NULL DEFAULT 'csv'"
+                )
+            if "spread_pip_size" not in columns:
+                connection.execute(
+                    "ALTER TABLE candles ADD COLUMN spread_pip_size TEXT"
+                )
 
     @staticmethod
     def _canonical(series: CandleSeries) -> bytes:
@@ -117,6 +132,11 @@ class CandleStore:
                     "spread_pips": (
                         str(candle.spread_pips)
                         if candle.spread_pips is not None else None
+                    ),
+                    "candle_source": candle.source,
+                    "spread_pip_size": (
+                        str(candle.spread_pip_size)
+                        if candle.spread_pip_size is not None else None
                     ),
                 }
                 for candle in series.candles
@@ -172,8 +192,9 @@ class CandleStore:
             )
             connection.executemany(
                 """INSERT INTO candles
-                (dataset_id,ordinal,open_time,open,high,low,close,volume,spread_pips)
-                VALUES (?,?,?,?,?,?,?,?,?)""",
+                (dataset_id,ordinal,open_time,open,high,low,close,volume,spread_pips,
+                 candle_source,spread_pip_size)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 [
                     (
                         digest, index,
@@ -182,6 +203,8 @@ class CandleStore:
                         str(candle.close),
                         str(candle.volume) if candle.volume is not None else None,
                         str(candle.spread_pips) if candle.spread_pips is not None else None,
+                        candle.source,
+                        str(candle.spread_pip_size) if candle.spread_pip_size is not None else None,
                     )
                     for index, candle in enumerate(series.candles)
                 ],
