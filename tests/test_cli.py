@@ -156,7 +156,7 @@ def test_backtest_cli_runs_research_baseline_without_live_execution(tmp_path, mo
     monkeypatch.setattr(
         sys, "argv",
         ["bath", "backtest", "EURUSD", "--csv", str(path),
-         "--timeframe", "H1", "--fast", "2", "--slow", "3"],
+         "--timeframe", "H1", "--price-type", "mid", "--fast", "2", "--slow", "3"],
     )
     cli.main()
     output = capsys.readouterr().out
