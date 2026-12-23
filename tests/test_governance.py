@@ -38,6 +38,10 @@ def test_quarantine_requires_reviewed_recovery_and_probation_successes(tmp_path)
         "trader-a", reviewer_id="reviewer", evidence="independent audit passed"
     )
     assert g.state("trader-a") == AgentState.PROBATION
+    restored = SupervisorGovernance(EventLedger(str(tmp_path / "supervisor.sqlite3")),
+                                    probation_successes=3)
+    assert restored.state("trader-a") == AgentState.PROBATION
+    assert restored.history("trader-a") == ()
     g.record_outcome("trader-a", success=True)
     g.record_outcome("trader-a", success=True)
     assert g.state("trader-a") == AgentState.PROBATION
