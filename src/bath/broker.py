@@ -380,7 +380,6 @@ class PaperBroker:
             "conversion_source": conversion.source if conversion else None,
             "conversion_timestamp": conversion.timestamp.isoformat() if conversion else None,
             "agent_id": proposal.agent_id,
-            "strategy_id": proposal.strategy_id,
             "proposal_entry": str(proposal.entry),
             "proposal_created_at": proposal.created_at.isoformat(),
             "policy_equity": str(metrics.equity),
