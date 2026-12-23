@@ -57,6 +57,9 @@ class SupervisorGovernance:
                 self._probation_successes.setdefault(agent_id, 0)
                 if data["to_state"] == AgentState.PROBATION.value:
                     self._probation_successes[agent_id] = 0
+                    if data.get("reason") == "reviewed_recovery":
+                        self._outcomes[agent_id].clear()
+                        self._consecutive_failures[agent_id] = 0
             elif kind == "supervisor.agent_outcome":
                 self._apply_outcome(
                     agent_id, bool(data["success"]), bool(data.get("critical", False)),
