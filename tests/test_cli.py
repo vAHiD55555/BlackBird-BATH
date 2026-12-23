@@ -72,3 +72,34 @@ def test_generate_broker_token_command_prints_secret(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["bath", "generate-broker-token"])
     cli.main()
     assert capsys.readouterr().out.strip() == "generated-broker-token"
+
+
+def test_supervisor_sync_command_reconciles_pending_reports(tmp_path, monkeypatch, capsys):
+    import sys
+    from bath.ledger import EventLedger
+
+    path = str(tmp_path / "paper.sqlite3")
+    ledger = EventLedger(path)
+    ledger.append("paper.supervisor_outcome_pending", {
+        "report_id": "pending-1", "agent_id": "trader-a",
+        "success": False, "critical": False, "reason": "test",
+    })
+    monkeypatch.setenv("BATH_DB_PATH", path)
+    monkeypatch.setattr(cli.SupervisorApprovalClient, "from_env", lambda: object())
+    monkeypatch.setattr(cli, "sync_pending_supervisor_outcomes", lambda ledger, client: 1)
+    monkeypatch.setattr(sys, "argv", ["bath", "supervisor-sync"])
+    cli.main()
+    output = capsys.readouterr().out
+    assert '"synced": 1' in output
+
+
+def test_supervisor_sync_without_pending_reports_does_not_need_supervisor(tmp_path, monkeypatch, capsys):
+    import sys
+    monkeypatch.setenv("BATH_DB_PATH", str(tmp_path / "empty.sqlite3"))
+    monkeypatch.setattr(
+        cli.SupervisorApprovalClient, "from_env",
+        lambda: (_ for _ in ()).throw(AssertionError("must not connect")),
+    )
+    monkeypatch.setattr(sys, "argv", ["bath", "supervisor-sync"])
+    cli.main()
+    assert '"pending": 0' in capsys.readouterr().out
