@@ -163,3 +163,29 @@ def test_backtest_cli_runs_research_baseline_without_live_execution(tmp_path, mo
     assert '"trade_count": 0' in output
     assert '"research_only": true' in output
     assert '"live_execution": false' in output
+
+
+def test_backtest_cli_aggregates_bid_ask_ticks_before_research(tmp_path, monkeypatch, capsys):
+    import sys
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    start = now - timedelta(hours=5)
+    rows = ["timestamp,askPrice,bidPrice,askVolume,bidVolume"]
+    for index in range(5):
+        tick_time = start + timedelta(hours=index)
+        rows.append(
+            f"{int(tick_time.timestamp()*1000)},1.1002,1.1000,1,1"
+        )
+    path = tmp_path / "ticks.csv"
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv",
+        ["bath", "backtest", "EURUSD", "--ticks", str(path),
+         "--timeframe", "H1", "--fast", "2", "--slow", "3"],
+    )
+    cli.main()
+    output = capsys.readouterr().out
+    assert '"price_type": "mid"' in output
+    assert '"bar_count": 5' in output
+    assert '"trade_count": 0' in output
