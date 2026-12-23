@@ -7,7 +7,7 @@
 - Directional stop validation against the opposite side of the current quote.
 - Bid, ask and stop prices must align to the instrument tick size.
 - Decimal arithmetic for position sizing and risk amounts.
-- Conservative bid/ask quote-currency to account-currency conversion: direct uses bid; inverse uses reciprocal ask.
+- Adverse bid/ask conversion for stop-loss liabilities: direct quote/account uses ask; inverse account/quote uses reciprocal bid.
 - Freshness checks for both market quotes and conversion rates.
 - Two-sided slippage allowance and round-turn commission explicitly denominated in account currency.
 - Forex calculator integrated into the deterministic policy gate.
