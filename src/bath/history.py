@@ -182,48 +182,122 @@ class CsvCandleProvider:
         )
 
 
-def merge_bid_ask_series(bid: CandleSeries, ask: CandleSeries, *,
-                         pip_size: str = "0.0001") -> CandleSeries:
-    """Create mid OHLC candles and per-bar spread from matched bid/ask series."""
-    try:
-        pip = Decimal(str(pip_size))
-    except (InvalidOperation, ValueError, TypeError) as exc:
-        raise ValueError("pip_size must be a decimal") from exc
-    if not pip.is_finite() or pip <= 0:
-        raise ValueError("pip_size must be finite and positive")
-    if bid.price_type != "bid" or ask.price_type != "ask":
-        raise ValueError("merge requires one bid series and one ask series")
-    if bid.symbol != ask.symbol or bid.timeframe != ask.timeframe:
-        raise ValueError("bid/ask instrument or timeframe mismatch")
-    if len(bid.candles) != len(ask.candles):
-        raise ValueError("bid/ask candle counts do not match")
 
-    merged = []
-    for bid_bar, ask_bar in zip(bid.candles, ask.candles):
-        if bid_bar.open_time != ask_bar.open_time:
-            raise ValueError("bid/ask timestamps do not match")
-        differences = (
-            ask_bar.open - bid_bar.open,
-            ask_bar.high - bid_bar.high,
-            ask_bar.low - bid_bar.low,
-            ask_bar.close - bid_bar.close,
+class DukascopyTickCsvProvider:
+    """Aggregate public bid/ask tick CSV into mid OHLC bars with observed spread."""
+
+    REQUIRED_COLUMNS = {"timestamp", "askprice", "bidprice"}
+
+    def load_candles(self, path: str | Path, *, symbol: str, timeframe: str,
+                     pip_size: str = "0.0001",
+                     now: datetime | None = None) -> CandleSeries:
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            raise ValueError("current time must be timezone-aware")
+        normalized_symbol = symbol.strip().upper()
+        normalized_timeframe = timeframe.strip().upper()
+        if not normalized_symbol:
+            raise ValueError("symbol is required")
+        if normalized_timeframe not in TIMEFRAME_SECONDS:
+            raise ValueError("unsupported candle timeframe")
+        try:
+            pip = Decimal(str(pip_size))
+        except (InvalidOperation, ValueError, TypeError) as exc:
+            raise ValueError("pip_size must be a decimal") from exc
+        if not pip.is_finite() or pip <= 0:
+            raise ValueError("pip_size must be finite and positive")
+        file_path = Path(path)
+        if not file_path.is_file():
+            raise FileNotFoundError(str(file_path))
+
+        interval = TIMEFRAME_SECONDS[normalized_timeframe]
+        epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+        candles: list[Candle] = []
+        current_bucket = None
+        values = None
+        previous_tick = None
+
+        def flush():
+            if values is None or current_bucket is None:
+                return
+            opened = epoch + timedelta(seconds=current_bucket)
+            if opened + timedelta(seconds=interval) > current:
+                return
+            candle = Candle(
+                symbol=normalized_symbol,
+                timeframe=normalized_timeframe,
+                open_time=opened,
+                open=values["open"],
+                high=values["high"],
+                low=values["low"],
+                close=values["close"],
+                volume=None,
+                source="dukascopy:bid-ask-ticks",
+                spread_pips=values["spread_sum"] / Decimal(values["tick_count"]),
+            )
+            candle.validate()
+            candles.append(candle)
+
+        with file_path.open("r", encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            columns = {str(name).strip().lower() for name in (reader.fieldnames or [])}
+            missing = self.REQUIRED_COLUMNS - columns
+            if missing:
+                raise ValueError(f"tick CSV missing columns: {', '.join(sorted(missing))}")
+            for row_number, raw in enumerate(reader, start=2):
+                row = {str(key).strip().lower(): value for key, value in raw.items() if key}
+                try:
+                    timestamp_text = str(row["timestamp"]).strip()
+                    if timestamp_text.isdigit() and len(timestamp_text) >= 13:
+                        tick_time = epoch + timedelta(milliseconds=int(timestamp_text))
+                    else:
+                        tick_time = datetime.fromisoformat(
+                            timestamp_text[:-1] + "+00:00"
+                            if timestamp_text.endswith("Z") else timestamp_text
+                        )
+                    if tick_time.tzinfo is None:
+                        raise ValueError("tick timestamp must include timezone or be Unix milliseconds")
+                    tick_time = tick_time.astimezone(timezone.utc)
+                    if tick_time > current:
+                        raise ValueError("future-dated tick")
+                    if previous_tick is not None and tick_time < previous_tick:
+                        raise ValueError("ticks are not ordered by timestamp")
+                    bid = Decimal(str(row["bidprice"]).strip())
+                    ask = Decimal(str(row["askprice"]).strip())
+                    if (not bid.is_finite() or not ask.is_finite()
+                            or bid <= 0 or ask < bid):
+                        raise ValueError("tick bid/ask is invalid")
+                    mid = (bid + ask) / Decimal("2")
+                    spread = (ask - bid) / pip
+                    bucket = int(tick_time.timestamp()) // interval * interval
+                except (KeyError, ValueError, InvalidOperation, TypeError, OverflowError) as exc:
+                    raise ValueError(f"invalid tick at CSV row {row_number}: {exc}") from exc
+
+                if current_bucket is None:
+                    current_bucket = bucket
+                    values = {
+                        "open": mid, "high": mid, "low": mid, "close": mid,
+                        "spread_sum": spread, "tick_count": 1,
+                    }
+                elif bucket != current_bucket:
+                    flush()
+                    current_bucket = bucket
+                    values = {
+                        "open": mid, "high": mid, "low": mid, "close": mid,
+                        "spread_sum": spread, "tick_count": 1,
+                    }
+                else:
+                    values["high"] = max(values["high"], mid)
+                    values["low"] = min(values["low"], mid)
+                    values["close"] = mid
+                    values["spread_sum"] += spread
+                    values["tick_count"] += 1
+                previous_tick = tick_time
+
+        flush()
+        if not candles:
+            raise ValueError("tick CSV contains no fully closed candles")
+        return CandleSeries(
+            normalized_symbol, normalized_timeframe, tuple(candles),
+            "dukascopy:bid-ask-ticks", price_type="mid",
         )
-        if any(value < 0 for value in differences):
-            raise ValueError("ask OHLC cannot be below bid OHLC")
-        spread_pips = sum(differences, Decimal("0")) / Decimal("4") / pip
-        merged.append(Candle(
-            symbol=bid.symbol,
-            timeframe=bid.timeframe,
-            open_time=bid_bar.open_time,
-            open=(bid_bar.open + ask_bar.open) / Decimal("2"),
-            high=(bid_bar.high + ask_bar.high) / Decimal("2"),
-            low=(bid_bar.low + ask_bar.low) / Decimal("2"),
-            close=(bid_bar.close + ask_bar.close) / Decimal("2"),
-            volume=None,
-            source=f"merged:{bid.source}+{ask.source}",
-            spread_pips=spread_pips,
-        ))
-    return CandleSeries(
-        bid.symbol, bid.timeframe, tuple(merged),
-        f"merged:{bid.source}+{ask.source}", price_type="mid",
-    )
