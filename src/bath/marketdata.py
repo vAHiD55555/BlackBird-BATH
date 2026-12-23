@@ -9,7 +9,7 @@ from email.utils import parsedate_to_datetime
 import json
 import math
 import re
-from typing import Callable
+from typing import Callable, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -17,7 +17,7 @@ from .forex import ConversionRate
 from .models import MarketSnapshot
 
 
-class MarketDataError(RuntimeError):
+class MarketDataProvider(Protocol):\n    def get_snapshot(self, symbol: str, *, now: datetime | None = None) -> MarketSnapshot: ...\n\n    def get_conversion(self, from_currency: str, to_currency: str,\n                       *, now: datetime | None = None) -> ConversionRate: ...\n\n\nclass MarketDataError(RuntimeError):
     """The provider did not return a usable, fresh quote."""
 
 
