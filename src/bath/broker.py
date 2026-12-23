@@ -1,4 +1,4 @@
-"""Stateful paper-only broker backed by the tamper-evident event ledger."""
+"""Stateful paper-only broker backed by verified market data and event ledger."""
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -8,7 +8,10 @@ from uuid import uuid4
 from .config import Settings
 from .forex import AccountSpec, ConversionRate, InstrumentSpec
 from .ledger import EventLedger
-from .marketdata import MarketMidSnapshot
+from .marketdata import (
+    BiQuoteProvider, MarketDataError, MarketDataProvider,
+    MarketMidProvider, MarketMidSnapshot, TwelveDataMidProvider,
+)
 from .models import MarketSnapshot, Side, TradeProposal
 from .paper import PaperExecutionModel, PaperFill
 from .policy import PolicyEngine
@@ -66,7 +69,9 @@ class PaperBroker:
                  account: AccountSpec,
                  commission_per_lot_round_turn_account: str = "0",
                  slippage_pips_per_side: str = "0",
-                 max_quote_age_seconds: int = 10):
+                 max_quote_age_seconds: int = 10,
+                 primary_provider: MarketDataProvider | None = None,
+                 secondary_provider: MarketMidProvider | None = None):
         settings.validate()
         account.validate()
         self.ledger = ledger
@@ -82,6 +87,10 @@ class PaperBroker:
         self.execution = PaperExecutionModel(
             max_quote_age_seconds=max_quote_age_seconds
         )
+        self.primary_provider = primary_provider or BiQuoteProvider(
+            max_quote_age_seconds=max_quote_age_seconds
+        )
+        self.secondary_provider = secondary_provider
         self._balance = Decimal(str(settings.initial_equity))
         self._positions: dict[str, PaperPosition] = {}
         self._used_proposal_ids: set[str] = set()
@@ -170,6 +179,38 @@ class PaperBroker:
                 self._day_start_equity = Decimal(data["day_start_equity"])
                 self._day_key = data["day_key"]
 
+    def _secondary(self) -> MarketMidProvider:
+        if self.secondary_provider is None:
+            self.secondary_provider = TwelveDataMidProvider.from_env()
+        return self.secondary_provider
+
+    def _primary_quote(self, symbol: str, now: datetime) -> MarketSnapshot:
+        try:
+            return self.primary_provider.get_snapshot(symbol, now=now)
+        except (MarketDataError, ValueError, TypeError) as exc:
+            raise PaperExecutionRejected(f"primary market data unavailable: {exc}") from exc
+
+    def _conversion(self, instrument: InstrumentSpec,
+                    now: datetime) -> ConversionRate | None:
+        if instrument.quote_currency.upper() == self.account.currency.upper():
+            return None
+        try:
+            return self.primary_provider.get_conversion(
+                instrument.quote_currency, self.account.currency, now=now
+            )
+        except (MarketDataError, ValueError, TypeError) as exc:
+            raise PaperExecutionRejected(f"currency conversion unavailable: {exc}") from exc
+
+    def _market_inputs(self, instrument: InstrumentSpec,
+                       now: datetime) -> tuple[MarketSnapshot, MarketMidSnapshot, ConversionRate | None]:
+        snapshot = self._primary_quote(instrument.symbol, now)
+        conversion = self._conversion(instrument, now)
+        try:
+            secondary = self._secondary().get_mid(instrument.symbol, now=now)
+        except (MarketDataError, ValueError, TypeError) as exc:
+            raise PaperExecutionRejected(f"independent market data unavailable: {exc}") from exc
+        return snapshot, secondary, conversion
+
     def _metrics_without_positions(self, now: datetime) -> PaperAccountMetrics:
         equity = self._balance
         day_key = now.date().isoformat()
@@ -228,22 +269,19 @@ class PaperBroker:
     def open_risk_amount(self) -> Decimal:
         return sum((p.risk_amount for p in self._positions.values()), Decimal("0"))
 
-    def open_position(self, *, proposal: TradeProposal, snapshot: MarketSnapshot,
-                      instrument: InstrumentSpec,
-                      secondary_mid: MarketMidSnapshot | None = None,
-                      conversion: ConversionRate | None = None,
+    def open_position(self, *, proposal: TradeProposal, instrument: InstrumentSpec,
                       supervisor_available: bool = True,
                       now: datetime | None = None) -> PaperPosition:
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            raise PaperExecutionRejected("broker clock must be timezone-aware")
         if proposal.proposal_id in self._used_proposal_ids:
             self.ledger.append("paper.proposal_rejected", {
                 "proposal_id": proposal.proposal_id,
                 "reason": "proposal_id already consumed",
-                "timestamp": (now or datetime.now(timezone.utc)).isoformat(),
+                "timestamp": current.isoformat(),
             })
             raise PaperExecutionRejected("proposal_id already consumed")
-        current = now or datetime.now(timezone.utc)
-        if current.tzinfo is None:
-            raise PaperExecutionRejected("broker clock must be timezone-aware")
         if self._positions:
             metrics = self._last_metrics
             if metrics is None:
@@ -253,6 +291,19 @@ class PaperBroker:
                 raise PaperExecutionRejected("account marks are stale; mark_to_market again")
         else:
             metrics = self._metrics_without_positions(current)
+
+        try:
+            snapshot, secondary_mid, conversion = self._market_inputs(instrument, current)
+        except PaperExecutionRejected as exc:
+            self.ledger.append("paper.proposal_rejected", {
+                "proposal_id": proposal.proposal_id,
+                "symbol": proposal.symbol,
+                "reason": str(exc),
+                "timestamp": current.isoformat(),
+                "agent_id": proposal.agent_id,
+                "strategy_id": proposal.strategy_id,
+            })
+            raise
 
         decision = self.policy.evaluate_forex(
             proposal, snapshot, instrument, self.account,
@@ -278,6 +329,15 @@ class PaperBroker:
                 "secondary_source": secondary_mid.source,
                 "secondary_mid": str(secondary_mid.mid),
                 "secondary_timestamp": secondary_mid.timestamp.isoformat(),
+                "conversion_bid": str(conversion.bid) if conversion else None,
+                "conversion_ask": str(conversion.ask) if conversion else None,
+                "conversion_source": conversion.source if conversion else None,
+                "conversion_timestamp": conversion.timestamp.isoformat() if conversion else None,
+                "agent_id": proposal.agent_id,
+                "strategy_id": proposal.strategy_id,
+                "proposal_entry": str(proposal.entry),
+                "proposal_stop_loss": str(proposal.stop_loss),
+                "proposal_created_at": proposal.created_at.isoformat(),
             })
             raise PaperExecutionRejected(decision.reason)
 
@@ -338,14 +398,15 @@ class PaperBroker:
         self._last_metrics = None
         return position
 
-    def close_position(self, *, position_id: str, snapshot: MarketSnapshot,
-                       conversion: ConversionRate | None = None,
+    def close_position(self, *, position_id: str,
                        stop_triggered: bool = False,
                        now: datetime | None = None) -> PaperCloseResult:
         position = self._positions.get(position_id)
         if position is None:
             raise PaperExecutionRejected("position not found")
         current = now or datetime.now(timezone.utc)
+        snapshot = self._primary_quote(position.instrument.symbol, current)
+        conversion = self._conversion(position.instrument, current)
         if stop_triggered:
             fill = self.execution.stop_fill(
                 snapshot=snapshot, instrument=position.instrument,
@@ -404,20 +465,16 @@ class PaperBroker:
             net_trade_pnl, balance_after,
         )
 
-    def check_stops(self, *, quotes: Mapping[str, MarketSnapshot],
-                    conversions: Mapping[str, ConversionRate | None] | None = None,
-                    now: datetime | None = None) -> list[PaperCloseResult]:
+    def check_stops(self, *, now: datetime | None = None) -> list[PaperCloseResult]:
+        current = now or datetime.now(timezone.utc)
         results = []
-        conversions = conversions or {}
+        quotes: dict[str, MarketSnapshot] = {}
         for position in list(self._positions.values()):
-            snapshot = quotes.get(position.instrument.symbol)
-            if snapshot is None:
-                raise PaperExecutionRejected(
-                    f"missing stop-monitor quote for {position.instrument.symbol}"
-                )
-            self.execution._validate(snapshot, position.instrument, now)
-            if snapshot.symbol.upper() != position.instrument.symbol.upper():
-                raise PaperExecutionRejected("stop-monitor symbol mismatch")
+            symbol = position.instrument.symbol
+            if symbol not in quotes:
+                quotes[symbol] = self._primary_quote(symbol, current)
+            snapshot = quotes[symbol]
+            self.execution._validate(snapshot, position.instrument, current)
             bid = Decimal(str(snapshot.bid))
             ask = Decimal(str(snapshot.ask))
             triggered = (
@@ -427,29 +484,30 @@ class PaperBroker:
             )
             if triggered:
                 results.append(self.close_position(
-                    position_id=position.position_id, snapshot=snapshot,
-                    conversion=conversions.get(position.instrument.symbol),
-                    stop_triggered=True, now=now,
+                    position_id=position.position_id,
+                    stop_triggered=True, now=current,
                 ))
         return results
 
-    def mark_to_market(self, *, quotes: Mapping[str, MarketSnapshot],
-                       conversions: Mapping[str, ConversionRate | None] | None = None,
-                       now: datetime | None = None) -> PaperAccountMetrics:
+    def mark_to_market(self, *, now: datetime | None = None) -> PaperAccountMetrics:
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             raise PaperExecutionRejected("broker clock must be timezone-aware")
-        conversions = conversions or {}
         unrealized = Decimal("0")
         risk_amount = Decimal("0")
         marks = []
+        quote_cache: dict[str, MarketSnapshot] = {}
+        conversion_cache: dict[str, ConversionRate | None] = {}
         for position in self._positions.values():
-            snapshot = quotes.get(position.instrument.symbol)
-            if snapshot is None:
-                raise PaperExecutionRejected(
-                    f"missing mark quote for {position.instrument.symbol}"
+            symbol = position.instrument.symbol
+            if symbol not in quote_cache:
+                quote_cache[symbol] = self._primary_quote(symbol, current)
+            if position.instrument.quote_currency not in conversion_cache:
+                conversion_cache[position.instrument.quote_currency] = self._conversion(
+                    position.instrument, current
                 )
-            conversion = conversions.get(position.instrument.symbol)
+            snapshot = quote_cache[symbol]
+            conversion = conversion_cache[position.instrument.quote_currency]
             fill = self.execution.exit_fill(
                 snapshot=snapshot, instrument=position.instrument,
                 position_side=position.side,
@@ -472,19 +530,15 @@ class PaperBroker:
             risk_amount += position.risk_amount
             marks.append({
                 "position_id": position.position_id,
-                "symbol": position.instrument.symbol,
+                "symbol": symbol,
                 "bid": str(snapshot.bid),
                 "ask": str(snapshot.ask),
                 "timestamp": snapshot.timestamp.isoformat(),
                 "source": snapshot.source,
-                "conversion_bid": str(conversions[position.instrument.symbol].bid)
-                    if conversions.get(position.instrument.symbol) is not None else None,
-                "conversion_ask": str(conversions[position.instrument.symbol].ask)
-                    if conversions.get(position.instrument.symbol) is not None else None,
-                "conversion_source": conversions[position.instrument.symbol].source
-                    if conversions.get(position.instrument.symbol) is not None else None,
-                "conversion_timestamp": conversions[position.instrument.symbol].timestamp.isoformat()
-                    if conversions.get(position.instrument.symbol) is not None else None,
+                "conversion_bid": str(conversion.bid) if conversion else None,
+                "conversion_ask": str(conversion.ask) if conversion else None,
+                "conversion_source": conversion.source if conversion else None,
+                "conversion_timestamp": conversion.timestamp.isoformat() if conversion else None,
                 "mark_price": str(fill.price),
                 "unrealized_net": str(pnl_account - exit_commission),
             })
