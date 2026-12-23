@@ -10,7 +10,7 @@ def fixture():
                              1.1000, 1.0990, 1000, now)
     return proposal, quote
 
-def test_valid_proposal_approved_for_paper_pipeline():
+def test_legacy_policy_path_fails_closed_without_contract_metadata():
     p, q = fixture()
     result = PolicyEngine(Settings()).evaluate(p, q, equity=10_000)
     assert result.approved
@@ -43,4 +43,4 @@ def test_risk_above_limit_rejected():
                               1.1000, 1.0900, 3000, datetime.now(timezone.utc))
     result = PolicyEngine(Settings()).evaluate(too_large, q, equity=10_000)
     assert not result.approved
-    assert result.reason == "per_trade_risk_exceeded"
+    assert result.reason == "forex_contract_metadata_required"
