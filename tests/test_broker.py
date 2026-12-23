@@ -405,3 +405,18 @@ def test_broker_reports_closed_trade_to_persistent_supervisor_governance(tmp_pat
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_paper_broker_uses_configured_cost_defaults(tmp_path, monkeypatch):
+    monkeypatch.setenv("BATH_PAPER_COMMISSION_PER_LOT_ROUND_TURN", "8")
+    monkeypatch.setenv("BATH_PAPER_SLIPPAGE_PIPS_PER_SIDE", "0.7")
+    instance = PaperBroker(
+        ledger=EventLedger(str(tmp_path / "cost-defaults.sqlite3")),
+        settings=Settings(),
+        account=AccountSpec("USD"),
+        primary_provider=FakePrimaryProvider(),
+        secondary_provider=FakeSecondaryProvider(),
+        supervisor_authority=SupervisorAuthority(SECRET),
+    )
+    assert instance.commission == Decimal("8")
+    assert instance.slippage == Decimal("0.7")
