@@ -31,11 +31,11 @@
 ## Candidate free source (not yet runtime-verified)
 Dukascopy's public historical data can be downloaded through the independent open-source dukascopy-node CLI. Its documentation describes CSV candle output with Unix-millisecond UTC timestamps, bid candles by default and ask candles with the -p ask option. Weekend gaps are expected and must not be filled. This tool is not affiliated with or vetted by Dukascopy; validate provenance and data quality before research use.
 
-Example from a Termux shell with Node/npm available:
+The CLI requires Node.js 20+ and npm. Example from a Termux shell with Node/npm available:
 ```bash
 npx dukascopy-node -i eurusd -from 2023-01-01 -to 2023-01-02 -t tick -f csv -v --retries 3 --cache
 ```
-Tick files contain both bid and ask prices with Unix-millisecond UTC timestamps. Start with one day because tick files can be large. Aggregate them into H1 mid bars and backtest with:
+Tick files contain both bid and ask prices with Unix-millisecond UTC timestamps. Start with one day because tick files can be large. The package is third-party and may be blocked by network/WAF conditions; successful downloads from the target Termux/host environment have not yet been verified. Aggregate them into H1 mid bars and backtest with:
 ```bash
 bath backtest EURUSD --ticks ./download/eurusd-tick-2023-01-01-2023-01-02.csv --timeframe H1 --pip-size 0.0001
 ```
