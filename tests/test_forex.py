@@ -155,3 +155,13 @@ def test_conversion_uses_conservative_bid_and_account_currency_commission():
     assert result.price_risk_quote == Decimal("1200.00")
     assert result.commission_account_currency == Decimal("0.70")
     assert result.risk_account_currency == Decimal("8.728000")
+
+def test_invalid_conversion_spread_rejected():
+    conversion = ConversionRate("JPY", "USD", Decimal("0.00671"),
+                                Decimal("0.00669"), NOW, "fx-feed")
+    with pytest.raises(ValueError, match="invalid conversion bid/ask"):
+        ForexRiskCalculator().calculate(
+            instrument=instrument("EURJPY", "JPY"), account=AccountSpec("USD"),
+            snapshot=quote("EURJPY", "160.00", "160.02"), side=Side.BUY,
+            stop_loss="159.90", lots="0.10", conversion=conversion, now=NOW,
+        )
