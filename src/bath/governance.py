@@ -116,6 +116,8 @@ class SupervisorGovernance:
                                        "probation_success_threshold", persist)
         else:
             self._consecutive_failures[agent_id] = self._consecutive_failures.get(agent_id, 0) + 1
+            if state == AgentState.PROBATION:
+                self._probation_successes[agent_id] = 0
             if state == AgentState.ACTIVE:
                 self._change_state(agent_id, AgentState.PROBATION,
                                    "first_qualifying_failure", persist)
