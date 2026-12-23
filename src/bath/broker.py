@@ -374,51 +374,12 @@ class PaperBroker:
             })
 
     def sync_pending_supervisor_outcomes(self) -> int:
-        """Retry pending reports with stable IDs; supervisor ingestion is idempotent."""
+        """Retry pending reports using stable IDs; ingestion is idempotent."""
         try:
             verifier = self.supervisor_authority or self._authority()
         except (SupervisorApprovalError, ValueError):
             return 0
-        reporter = getattr(verifier, "report_outcome", None)
-        if not callable(reporter):
-            return 0
-        events = self.ledger.read_all()
-        reported = {
-            event["payload"].get("report_id")
-            for event in events
-            if event["event_type"] == "paper.supervisor_outcome_reported"
-            and event["payload"].get("report_id")
-        }
-        synced = 0
-        for event in events:
-            if event["event_type"] != "paper.supervisor_outcome_pending":
-                continue
-            data = event["payload"]
-            report_id = data.get("report_id") or event["event_id"]
-            if report_id in reported:
-                continue
-            try:
-                state = reporter(
-                    data["agent_id"],
-                    success=data["success"],
-                    critical=data.get("critical", False),
-                    reason=data.get("reason", ""),
-                    report_id=report_id,
-                )
-            except SupervisorApprovalError:
-                continue
-            self.ledger.append("paper.supervisor_outcome_reported", {
-                "report_id": report_id,
-                "agent_id": data["agent_id"],
-                "success": data["success"],
-                "critical": data.get("critical", False),
-                "reason": data.get("reason", ""),
-                "supervisor_state": str(state),
-                "reconciled_from_event": event["event_id"],
-            })
-            reported.add(report_id)
-            synced += 1
-        return synced
+        return sync_pending_supervisor_outcomes(self.ledger, verifier)
 
     def open_position(self, *, proposal: TradeProposal, instrument: InstrumentSpec,
                       approval: SupervisorApproval | None = None,
@@ -814,3 +775,47 @@ class PaperBroker:
         self._day_key = day_key
         self._last_metrics = metrics
         return metrics
+
+
+def sync_pending_supervisor_outcomes(ledger: EventLedger, reporter) -> int:
+    """Retry broker-ledger pending reports with stable IDs."""
+    report = getattr(reporter, "report_outcome", None)
+    if not callable(report):
+        return 0
+    events = ledger.read_all()
+    reported = {
+        event["payload"].get("report_id")
+        for event in events
+        if event["event_type"] == "paper.supervisor_outcome_reported"
+        and event["payload"].get("report_id")
+    }
+    synced = 0
+    for event in events:
+        if event["event_type"] != "paper.supervisor_outcome_pending":
+            continue
+        data = event["payload"]
+        report_id = data.get("report_id") or event["event_id"]
+        if report_id in reported:
+            continue
+        try:
+            state = report(
+                data["agent_id"],
+                success=data["success"],
+                critical=data.get("critical", False),
+                reason=data.get("reason", ""),
+                report_id=report_id,
+            )
+        except SupervisorApprovalError:
+            continue
+        ledger.append("paper.supervisor_outcome_reported", {
+            "report_id": report_id,
+            "agent_id": data["agent_id"],
+            "success": data["success"],
+            "critical": data.get("critical", False),
+            "reason": data.get("reason", ""),
+            "supervisor_state": str(state),
+            "reconciled_from_event": event["event_id"],
+        })
+        reported.add(report_id)
+        synced += 1
+    return synced
