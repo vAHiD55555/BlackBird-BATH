@@ -10,7 +10,13 @@ NOW = datetime.now(timezone.utc)
 
 
 def instrument(symbol="EURUSD", quote_currency="USD"):
-    return InstrumentSpec(symbol, "EUR", quote_currency)
+    return InstrumentSpec(
+        symbol, "EUR", quote_currency,
+        Decimal("100000"),
+        Decimal("0.01") if quote_currency == "JPY" else Decimal("0.0001"),
+        Decimal("0.001") if quote_currency == "JPY" else Decimal("0.00001"),
+        Decimal("0.01"), Decimal("0.01"),
+    )
 
 
 def quote(symbol="EURUSD", bid="1.0999", ask="1.1001", at=NOW):
@@ -115,4 +121,12 @@ def test_nan_commission_rejected():
             instrument=instrument(), account=AccountSpec("USD"),
             snapshot=quote(), side=Side.BUY, stop_loss="1.0990",
             lots="0.10", commission_per_lot_round_turn="NaN", now=NOW,
+        )
+
+def test_stop_price_must_align_to_instrument_tick():
+    with pytest.raises(ValueError, match="tick size"):
+        ForexRiskCalculator().calculate(
+            instrument=instrument(), account=AccountSpec("USD"),
+            snapshot=quote(), side=Side.BUY, stop_loss="1.099001",
+            lots="0.10", now=NOW,
         )
