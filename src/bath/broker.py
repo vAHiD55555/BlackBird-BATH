@@ -324,7 +324,15 @@ class PaperBroker:
 
     def _report_supervisor_outcome(self, agent_id: str, *, success: bool,
                                    critical: bool = False, reason: str) -> None:
-        reporter = getattr(self.supervisor_authority, "report_outcome", None)
+        try:
+            verifier = self.supervisor_authority or self._authority()
+        except (SupervisorApprovalError, ValueError) as exc:
+            self.ledger.append("paper.supervisor_outcome_pending", {
+                "agent_id": agent_id, "success": success, "critical": critical,
+                "reason": reason[:500], "error": str(exc)[:500],
+            })
+            return
+        reporter = getattr(verifier, "report_outcome", None)
         if not callable(reporter):
             return
         try:
