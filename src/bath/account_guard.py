@@ -8,6 +8,14 @@ from .ledger import EventLedger
 from .models import TradeProposal
 
 
+class SupervisorAccountStateError(SupervisorApprovalError):
+    """Account ledger, mark or global risk state prevents review."""
+
+
+class SupervisorProposalRiskError(SupervisorApprovalError):
+    """This proposal exceeds deterministic supervisor risk rules."""
+
+
 @dataclass(frozen=True)
 class SupervisorAccountView:
     equity: Decimal
@@ -82,9 +90,9 @@ class PaperAccountRiskGuard:
     def snapshot(self, *, now: datetime | None = None) -> SupervisorAccountView:
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
-            raise SupervisorApprovalError("supervisor account clock must be timezone-aware")
+            raise SupervisorAccountStateError("supervisor account clock must be timezone-aware")
         if not self.ledger.verify_integrity():
-            raise SupervisorApprovalError("paper account ledger integrity failure")
+            raise SupervisorAccountStateError("paper account ledger integrity failure")
         events = self.ledger.read_all()
         initialized = next(
             (event["payload"] for event in events
@@ -92,9 +100,9 @@ class PaperAccountRiskGuard:
             None,
         )
         if initialized is None:
-            raise SupervisorApprovalError("paper account is not initialized")
+            raise SupervisorAccountStateError("paper account is not initialized")
         if initialized.get("account_currency", "").upper() != self.account_currency:
-            raise SupervisorApprovalError("paper account currency mismatch")
+            raise SupervisorAccountStateError("paper account currency mismatch")
 
         positions: dict[str, dict] = {}
         balance = Decimal(initialized["initial_equity"])
@@ -112,7 +120,7 @@ class PaperAccountRiskGuard:
                 latest_mark = data
                 balance = Decimal(data["balance"])
             elif kind == "paper.trading_halted":
-                raise SupervisorApprovalError(
+                raise SupervisorAccountStateError(
                     f"paper circuit breaker is latched: {data.get('reason', 'unknown')}"
                 )
 
@@ -122,10 +130,10 @@ class PaperAccountRiskGuard:
                 Decimal("0"),
             )
         except (KeyError, InvalidOperation, ValueError, TypeError) as exc:
-            raise SupervisorApprovalError("paper open-position risk is malformed") from exc
+            raise SupervisorAccountStateError("paper open-position risk is malformed") from exc
         if positions:
             if latest_mark is None:
-                raise SupervisorApprovalError("open positions have no verified account mark")
+                raise SupervisorAccountStateError("open positions have no verified account mark")
             try:
                 marked_at = datetime.fromisoformat(latest_mark["timestamp"])
                 mark_age = (current - marked_at).total_seconds()
@@ -137,13 +145,13 @@ class PaperAccountRiskGuard:
                 drawdown = Decimal(latest_mark["drawdown_fraction"])
                 marked_open_risk = Decimal(latest_mark["open_risk_amount"])
             except (KeyError, ValueError, InvalidOperation, TypeError) as exc:
-                raise SupervisorApprovalError("paper account mark is malformed") from exc
+                raise SupervisorAccountStateError("paper account mark is malformed") from exc
             if marked_at.tzinfo is None or mark_age < -2 or mark_age > self.max_mark_age_seconds:
-                raise SupervisorApprovalError("paper account mark is stale or future-dated")
+                raise SupervisorAccountStateError("paper account mark is stale or future-dated")
             if marked_ids != set(positions):
-                raise SupervisorApprovalError("paper account mark does not cover every open position")
+                raise SupervisorAccountStateError("paper account mark does not cover every open position")
             if marked_open_risk != open_risk:
-                raise SupervisorApprovalError("paper account mark open-risk mismatch")
+                raise SupervisorAccountStateError("paper account mark open-risk mismatch")
         else:
             equity = balance
             day_key = current.date().isoformat()
@@ -166,18 +174,18 @@ class PaperAccountRiskGuard:
             drawdown = max(Decimal("0"), (high_watermark - equity) / high_watermark)
 
         if not balance.is_finite() or balance <= 0:
-            raise SupervisorApprovalError("paper account balance is non-positive or invalid")
+            raise SupervisorAccountStateError("paper account balance is non-positive or invalid")
         if not equity.is_finite() or equity <= 0:
-            raise SupervisorApprovalError("paper account equity is non-positive or invalid")
+            raise SupervisorAccountStateError("paper account equity is non-positive or invalid")
         if not open_risk.is_finite() or open_risk < 0:
-            raise SupervisorApprovalError("paper open risk is invalid")
+            raise SupervisorAccountStateError("paper open risk is invalid")
         if (not daily_loss.is_finite() or not drawdown.is_finite()
                 or daily_loss < 0 or drawdown < 0):
-            raise SupervisorApprovalError("paper loss/drawdown metrics are invalid")
+            raise SupervisorAccountStateError("paper loss/drawdown metrics are invalid")
         if daily_loss >= self.daily_loss_limit:
-            raise SupervisorApprovalError("paper daily-loss limit reached")
+            raise SupervisorAccountStateError("paper daily-loss limit reached")
         if drawdown >= self.max_drawdown:
-            raise SupervisorApprovalError("paper maximum drawdown reached")
+            raise SupervisorAccountStateError("paper maximum drawdown reached")
         return SupervisorAccountView(
             equity=equity,
             balance=balance,
@@ -191,16 +199,16 @@ class PaperAccountRiskGuard:
                now: datetime | None = None) -> SupervisorAccountView:
         view = self.snapshot(now=now)
         if proposal.symbol.upper() not in {"EURUSD", "GBPUSD"}:
-            raise SupervisorApprovalError("supervisor account guard does not support this symbol")
+            raise SupervisorProposalRiskError("supervisor account guard does not support this symbol")
         try:
             scale = Decimal(str(risk_scale))
             entry = Decimal(str(proposal.entry))
             stop = Decimal(str(proposal.stop_loss))
             quantity = Decimal(str(proposal.quantity))
         except (InvalidOperation, ValueError, TypeError) as exc:
-            raise SupervisorApprovalError("proposal risk fields are invalid") from exc
+            raise SupervisorProposalRiskError("proposal risk fields are invalid") from exc
         if not scale.is_finite() or not 0 < scale <= 1:
-            raise SupervisorApprovalError("supervisor risk scale is invalid")
+            raise SupervisorProposalRiskError("supervisor risk scale is invalid")
         cost_buffer = (
             Decimal("2") * self.slippage_pips_per_side + self.max_spread_pips
         ) * self.pip_size
@@ -209,9 +217,9 @@ class PaperAccountRiskGuard:
             + self.commission_per_lot_round_turn * quantity * scale
         )
         if not proposed_risk.is_finite() or proposed_risk <= 0:
-            raise SupervisorApprovalError("proposed account risk is invalid")
+            raise SupervisorProposalRiskError("proposed account risk is invalid")
         if proposed_risk / view.equity > self.risk_per_trade:
-            raise SupervisorApprovalError("supervisor per-trade risk limit exceeded")
+            raise SupervisorProposalRiskError("supervisor per-trade risk limit exceeded")
         if (view.open_risk + proposed_risk) / view.equity > self.max_open_risk:
-            raise SupervisorApprovalError("supervisor aggregate open-risk limit exceeded")
+            raise SupervisorProposalRiskError("supervisor aggregate open-risk limit exceeded")
         return view
