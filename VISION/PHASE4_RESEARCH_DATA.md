@@ -33,7 +33,7 @@ Dukascopy's public historical data can be downloaded through the independent ope
 
 The CLI requires Node.js 20+ and npm. Example from a Termux shell with Node/npm available:
 ```bash
-npx dukascopy-node -i eurusd -from 2023-01-01 -to 2023-01-02 -t tick -f csv -v --retries 3 --cache
+npx --yes dukascopy-node@1.52.0 -i eurusd -from 2023-01-01 -to 2023-01-02 -t tick -f csv -v --retries 3 --cache
 ```
 Tick files contain both bid and ask prices with Unix-millisecond UTC timestamps. Start with one day because tick files can be large. The package is third-party and may be blocked by network/WAF conditions; successful downloads from the target Termux/host environment have not yet been verified. Aggregate them into H1 mid bars and backtest with:
 ```bash
