@@ -253,3 +253,10 @@ def test_walk_forward_evaluator_trains_on_past_and_trades_only_test_windows():
     assert report.profitable_folds == 0
     assert report.mean_fold_return == 0
     assert report.worst_fold_drawdown == 0
+
+
+def test_walk_forward_rejects_overlapping_test_windows():
+    with pytest.raises(ValueError, match="overlapping"):
+        walk_forward_folds(
+            100, train_bars=20, test_bars=10, purge_bars=5, step_bars=5
+        )
