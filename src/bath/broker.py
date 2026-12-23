@@ -297,19 +297,22 @@ class PaperBroker:
     def open_risk_amount(self) -> Decimal:
         return sum((p.risk_amount for p in self._positions.values()), Decimal("0"))
 
+    def _block_if_halted(self, proposal_id: str, now: datetime) -> None:
+        if self._trading_halted:
+            self.ledger.append("paper.proposal_rejected", {
+                "proposal_id": proposal_id,
+                "reason": "paper_circuit_breaker_latched",
+                "timestamp": now.isoformat(),
+            })
+            raise PaperExecutionRejected("paper circuit breaker is latched")
+
     def open_position(self, *, proposal: TradeProposal, instrument: InstrumentSpec,
                       supervisor_available: bool = True,
                       now: datetime | None = None) -> PaperPosition:
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             raise PaperExecutionRejected("broker clock must be timezone-aware")
-        if self._trading_halted:
-            self.ledger.append("paper.proposal_rejected", {
-                "proposal_id": proposal.proposal_id,
-                "reason": "paper_circuit_breaker_latched",
-                "timestamp": current.isoformat(),
-            })
-            raise PaperExecutionRejected("paper circuit breaker is latched")
+        self._block_if_halted(proposal.proposal_id, current)
         if proposal.proposal_id in self._used_proposal_ids:
             self.ledger.append("paper.proposal_rejected", {
                 "proposal_id": proposal.proposal_id,
@@ -326,6 +329,7 @@ class PaperBroker:
                 raise PaperExecutionRejected("account marks are stale; mark_to_market again")
         else:
             metrics = self._metrics_without_positions(current)
+        self._block_if_halted(proposal.proposal_id, current)
 
         try:
             snapshot, secondary_mid, conversion = self._market_inputs(instrument, current)
