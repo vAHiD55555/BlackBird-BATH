@@ -274,3 +274,20 @@ def test_backtest_lot_cap_is_rounded_down_to_valid_lot_step():
     )
     assert lots == Decimal("0.01")
     assert lots / config.lot_step == (lots / config.lot_step).to_integral_value()
+
+
+def test_backtest_rejects_observed_spread_with_mismatched_pip_unit():
+    bars = list(standard_bars())
+    bars[0] = Candle(
+        bars[0].symbol, bars[0].timeframe, bars[0].open_time,
+        bars[0].open, bars[0].high, bars[0].low, bars[0].close,
+        bars[0].volume, bars[0].source,
+        spread_pips=Decimal("1.2"), spread_pip_size=Decimal("0.01"),
+    )
+    series = CandleSeries(
+        "EURUSD", "M1", tuple(bars), "unit-test", price_type="mid"
+    )
+    with pytest.raises(ValueError, match="pip-size"):
+        BacktestEngine(BacktestConfig(pip_size=Decimal("0.0001"))).run(
+            series, NoSignalStrategy()
+        )
