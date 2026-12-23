@@ -92,3 +92,65 @@ def test_supervisor_key_must_be_configured(monkeypatch):
     monkeypatch.delenv("BATH_SUPERVISOR_HMAC_KEY", raising=False)
     with pytest.raises(SupervisorApprovalError, match="not configured|missing"):
         SupervisorAuthority.from_env()
+
+
+def test_remote_supervisor_verifier_accepts_valid_approval():
+    import threading
+    from bath.authority import SupervisorApprovalClient
+    from bath.supervisor import make_server
+
+    authority = SupervisorAuthority(SECRET)
+    item = proposal()
+    approval = authority.issue(item, reviewer_id="supervisor-b", now=NOW)
+    server = make_server(authority, port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = SupervisorApprovalClient(
+            f"http://127.0.0.1:{server.server_address[1]}"
+        )
+        assert client.verify(approval, item) == Decimal("1")
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_remote_supervisor_verifier_rejects_tampered_approval():
+    import threading
+    from bath.authority import SupervisorApprovalClient
+    from bath.supervisor import make_server
+
+    authority = SupervisorAuthority(SECRET)
+    item = proposal()
+    approval = authority.issue(item, reviewer_id="supervisor-b", now=NOW)
+    approval = replace(approval, signature="f" * 64)
+    server = make_server(authority, port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = SupervisorApprovalClient(
+            f"http://127.0.0.1:{server.server_address[1]}"
+        )
+        with pytest.raises(SupervisorApprovalError, match="signature"):
+            client.verify(approval, item)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_supervisor_verifier_requires_loopback_bind():
+    from bath.supervisor import make_server
+    with pytest.raises(ValueError, match="loopback"):
+        make_server(SupervisorAuthority(SECRET), host="0.0.0.0")
+
+
+def test_supervisor_verifier_unavailable_fails_closed():
+    from bath.authority import SupervisorApprovalClient
+    authority = SupervisorAuthority(SECRET)
+    item = proposal()
+    approval = authority.issue(item, reviewer_id="supervisor-b", now=NOW)
+    client = SupervisorApprovalClient("http://127.0.0.1:1", timeout_seconds=0.2)
+    with pytest.raises(SupervisorApprovalError, match="unavailable"):
+        client.verify(approval, item)
