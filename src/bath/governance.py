@@ -62,8 +62,13 @@ class SupervisorGovernance:
                         self._outcomes[agent_id].clear()
                         self._consecutive_failures[agent_id] = 0
             elif kind == "supervisor.agent_outcome":
-                if data.get("report_id"):
-                    self._reported_ids[data["report_id"]] = agent_id
+                report_id = data.get("report_id")
+                if report_id and report_id in self._reported_ids:
+                    if self._reported_ids[report_id] != agent_id:
+                        raise RuntimeError("supervisor report ID is bound to another agent")
+                    continue
+                if report_id:
+                    self._reported_ids[report_id] = agent_id
                 self._apply_outcome(
                     agent_id, bool(data["success"]), bool(data.get("critical", False)),
                     persist=False,
