@@ -111,3 +111,16 @@ def test_candle_series_counts_irregular_gap_as_missing_data():
                Decimal("1.15"), Decimal("1.2"), Decimal("1.1"), Decimal("1.18")),
     )
     assert CandleSeries("EURUSD", "M1", bars, "test").gap_count == 1
+
+
+def test_csv_provider_accepts_utc_epoch_milliseconds_and_preserves_price_type(tmp_path):
+    opened = NOW - timedelta(minutes=5)
+    timestamp_ms = int(opened.timestamp() * 1000)
+    path = write_csv(tmp_path, [
+        f"{timestamp_ms},1.1000,1.1010,1.0990,1.1005,100",
+    ])
+    series = CsvCandleProvider().load(
+        path, symbol="EURUSD", timeframe="M1", now=NOW, price_type="bid"
+    )
+    assert series.price_type == "bid"
+    assert series.candles[0].open_time == opened
