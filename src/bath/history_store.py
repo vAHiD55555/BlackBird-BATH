@@ -75,7 +75,7 @@ class CandleStore:
                     close TEXT NOT NULL,
                     volume TEXT,
                     spread_pips TEXT,
-                    candle_source TEXT NOT NULL DEFAULT 'csv',
+                    candle_source TEXT,
                     spread_pip_size TEXT,
                     PRIMARY KEY(dataset_id, ordinal),
                     UNIQUE(dataset_id, open_time),
@@ -107,7 +107,7 @@ class CandleStore:
             }
             if "candle_source" not in columns:
                 connection.execute(
-                    "ALTER TABLE candles ADD COLUMN candle_source TEXT NOT NULL DEFAULT 'csv'"
+                    "ALTER TABLE candles ADD COLUMN candle_source TEXT"
                 )
             if "spread_pip_size" not in columns:
                 connection.execute(
@@ -145,6 +145,35 @@ class CandleStore:
         return json.dumps(
             payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
         ).encode("utf-8")
+
+    @classmethod
+    def legacy_content_hash(cls, series: CandleSeries) -> str:
+        """Hash format used before per-candle source/spread-unit provenance."""
+        payload = {
+            "symbol": series.symbol,
+            "timeframe": series.timeframe,
+            "source": series.source,
+            "price_type": series.price_type,
+            "candles": [
+                {
+                    "open_time": candle.open_time.astimezone(timezone.utc).isoformat(),
+                    "open": str(candle.open),
+                    "high": str(candle.high),
+                    "low": str(candle.low),
+                    "close": str(candle.close),
+                    "volume": str(candle.volume) if candle.volume is not None else None,
+                    "spread_pips": (
+                        str(candle.spread_pips)
+                        if candle.spread_pips is not None else None
+                    ),
+                }
+                for candle in series.candles
+            ],
+        }
+        raw = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+        ).encode("utf-8")
+        return hashlib.sha256(raw).hexdigest()
 
     @classmethod
     def content_hash(cls, series: CandleSeries) -> str:
@@ -257,7 +286,7 @@ class CandleStore:
                     low=Decimal(row["low"]),
                     close=Decimal(row["close"]),
                     volume=Decimal(row["volume"]) if row["volume"] is not None else None,
-                    source=row["candle_source"],
+                    source=row["candle_source"] or dataset["source"],
                     spread_pips=(
                         Decimal(row["spread_pips"])
                         if row["spread_pips"] is not None else None
@@ -275,7 +304,8 @@ class CandleStore:
             )
         except (InvalidOperation, ValueError, TypeError, KeyError) as exc:
             raise RuntimeError("stored research dataset contains invalid candle data") from exc
-        if self.content_hash(series) != dataset["content_sha256"]:
+        if (self.content_hash(series) != dataset["content_sha256"]
+                and self.legacy_content_hash(series) != dataset["content_sha256"]):
             raise RuntimeError("stored research dataset hash mismatch")
         if len(candles) != dataset["bar_count"]:
             raise RuntimeError("stored research dataset bar count mismatch")
