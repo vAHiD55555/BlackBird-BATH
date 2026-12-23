@@ -6,9 +6,9 @@
 - Side-specific market entry: BUY uses ask; SELL uses bid.
 - Directional stop validation against the opposite side of the current quote.\n- Bid, ask and stop prices must align to the instrument tick size.
 - Decimal arithmetic for position sizing and risk amounts.
-- Quote-currency to account-currency conversion, direct or inverse, only when explicitly supplied.
+- Conservative bid/ask quote-currency to account-currency conversion, direct or inverse, only when explicitly supplied.
 - Freshness checks for both market quotes and conversion rates.
-- Conservative two-sided slippage allowance and round-turn commission.
+- Conservative two-sided slippage allowance and round-turn commission explicitly denominated in account currency.
 - Tests for BUY/SELL, conversion, missing conversion, stale data, invalid lot increments and non-finite costs.
 
 ## Safety and scope
@@ -29,3 +29,10 @@ When the instrument quote currency equals the account currency, conversion is ex
 
 ## Automated verification
 Latest GitHub Actions matrix completed successfully: 33 tests passed on Python 3.10 and 33 tests passed on Python 3.12. See [CI_STATUS.md](CI_STATUS.md).
+
+
+## Review hardening
+- Conversion from quote currency to account currency uses the conversion bid; inverse conversion uses the reciprocal of the conversion ask.
+- Round-turn commission is explicitly denominated in account currency, not silently mixed with quote-currency price risk.
+- Instrument metadata validates pip/tick relationships and lot-step alignment.
+- The latest CI run predates these additional changes; a new Python 3.10/3.12 run is required before this review is complete.
