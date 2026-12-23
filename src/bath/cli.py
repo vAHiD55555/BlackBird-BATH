@@ -227,9 +227,9 @@ def main():
         if args.command == "marketdata-check":
             result = marketdata_check(args.symbol)
         else:
-            if not args.pip_size:
+            if not args.verify_pip_size:
                 parser.error("marketdata-verify requires pip_size, e.g. 0.0001 for EURUSD")
-            result = marketdata_verify(args.symbol, args.pip_size)
+            result = marketdata_verify(args.symbol, args.verify_pip_size)
     except (MarketDataError, ValueError) as exc:
         print(json.dumps({
             "status": "unavailable",
