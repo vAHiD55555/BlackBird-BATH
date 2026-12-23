@@ -29,6 +29,7 @@ class PaperExecutionRejected(RuntimeError):
 class PaperPosition:
     position_id: str
     proposal_id: str
+    agent_id: str
     instrument: InstrumentSpec
     side: Side
     lots: Decimal
@@ -164,6 +165,7 @@ class PaperBroker:
                 position = PaperPosition(
                     position_id=data["position_id"],
                     proposal_id=data["proposal_id"],
+                    agent_id=data["agent_id"],
                     instrument=self._instrument_from_payload(data["instrument"]),
                     side=Side(data["side"]),
                     lots=Decimal(data["lots"]),
@@ -319,6 +321,32 @@ class PaperBroker:
             })
             raise PaperExecutionRejected("paper circuit breaker is latched")
 
+
+    def _report_supervisor_outcome(self, agent_id: str, *, success: bool,
+                                   critical: bool = False, reason: str) -> None:
+        reporter = getattr(self.supervisor_authority, "report_outcome", None)
+        if not callable(reporter):
+            return
+        try:
+            state = reporter(
+                agent_id, success=success, critical=critical, reason=reason
+            )
+            self.ledger.append("paper.supervisor_outcome_reported", {
+                "agent_id": agent_id,
+                "success": success,
+                "critical": critical,
+                "reason": reason[:500],
+                "supervisor_state": str(state),
+            })
+        except SupervisorApprovalError as exc:
+            self.ledger.append("paper.supervisor_outcome_pending", {
+                "agent_id": agent_id,
+                "success": success,
+                "critical": critical,
+                "reason": reason[:500],
+                "error": str(exc)[:500],
+            })
+
     def open_position(self, *, proposal: TradeProposal, instrument: InstrumentSpec,
                       approval: SupervisorApproval | None = None,
                       now: datetime | None = None) -> PaperPosition:
@@ -332,6 +360,9 @@ class PaperBroker:
                 "reason": "proposal_id already consumed",
                 "timestamp": current.isoformat(),
             })
+            self._report_supervisor_outcome(
+                proposal.agent_id, success=False, reason="duplicate proposal ID"
+            )
             raise PaperExecutionRejected("proposal_id already consumed")
         if approval is None:
             self.ledger.append("paper.proposal_rejected", {
@@ -339,6 +370,9 @@ class PaperBroker:
                 "reason": "supervisor_approval_missing",
                 "timestamp": current.isoformat(),
             })
+            self._report_supervisor_outcome(
+                proposal.agent_id, success=False, reason="supervisor approval missing"
+            )
             raise PaperExecutionRejected("supervisor approval is required")
         try:
             risk_scale = self._authority().verify(approval, proposal, now=current)
@@ -349,6 +383,10 @@ class PaperBroker:
                 "timestamp": current.isoformat(),
                 "reviewer_id": approval.reviewer_id,
             })
+            self._report_supervisor_outcome(
+                proposal.agent_id, success=False, critical=True,
+                reason=f"supervisor approval invalid: {exc}",
+            )
             raise PaperExecutionRejected(f"supervisor approval invalid: {exc}") from exc
         if approval.nonce in self._used_approval_nonces:
             self.ledger.append("paper.proposal_rejected", {
@@ -357,6 +395,10 @@ class PaperBroker:
                 "timestamp": current.isoformat(),
                 "reviewer_id": approval.reviewer_id,
             })
+            self._report_supervisor_outcome(
+                proposal.agent_id, success=False, critical=True,
+                reason="supervisor approval replay rejected",
+            )
             raise PaperExecutionRejected("supervisor approval replay rejected")
         self.ledger.append("paper.supervisor_approval_consumed", {
             "proposal_id": proposal.proposal_id,
@@ -421,6 +463,9 @@ class PaperBroker:
                 "proposal_stop_loss": str(proposal.stop_loss),
                 "proposal_created_at": proposal.created_at.isoformat(),
             })
+            self._report_supervisor_outcome(
+                proposal.agent_id, success=False, reason=decision.reason
+            )
             raise PaperExecutionRejected(decision.reason)
 
         fill = self.execution.entry_fill(
