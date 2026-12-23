@@ -241,3 +241,16 @@ def test_history_import_and_backtest_reuse_immutable_dataset_id(tmp_path, monkey
     assert result["dataset_id"] == dataset_id
     assert result["trade_count"] == 0
     assert result["live_execution"] is False
+
+
+def test_backtest_cli_rejects_unknown_dataset_id_cleanly(tmp_path, monkeypatch, capsys):
+    import sys
+    monkeypatch.setattr(
+        sys, "argv",
+        ["bath", "backtest", "EURUSD", "--dataset-id", "missing",
+         "--store", str(tmp_path / "history.sqlite3")],
+    )
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 2
+    assert '"invalid_backtest_input"' in capsys.readouterr().out
