@@ -150,7 +150,7 @@ def test_stop_monitor_closes_gap_through_position(tmp_path):
     assert position.position_id not in instance.positions
 
 
-def test_restart_requires_fresh_marks_before_adding_second_position(tmp_path):
+def test_restart_automatically_marks_positions_before_second_entry(tmp_path):
     instance = broker(tmp_path)
     instance.open_position(
         proposal=proposal("p1"), instrument=instrument(), now=NOW,
@@ -159,11 +159,6 @@ def test_restart_requires_fresh_marks_before_adding_second_position(tmp_path):
         tmp_path, ledger=instance.ledger,
         primary=instance.primary_provider, secondary=instance.secondary_provider,
     )
-    with pytest.raises(PaperExecutionRejected, match="mark_to_market required"):
-        restored.open_position(
-            proposal=proposal("p2"), instrument=instrument(), now=NOW,
-        )
-    restored.mark_to_market(now=NOW)
     second = restored.open_position(
         proposal=proposal("p2"), instrument=instrument(), now=NOW,
     )
