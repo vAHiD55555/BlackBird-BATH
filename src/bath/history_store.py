@@ -257,10 +257,14 @@ class CandleStore:
                     low=Decimal(row["low"]),
                     close=Decimal(row["close"]),
                     volume=Decimal(row["volume"]) if row["volume"] is not None else None,
-                    source=dataset["source"],
+                    source=row["candle_source"],
                     spread_pips=(
                         Decimal(row["spread_pips"])
                         if row["spread_pips"] is not None else None
+                    ),
+                    spread_pip_size=(
+                        Decimal(row["spread_pip_size"])
+                        if row["spread_pip_size"] is not None else None
                     ),
                 )
                 for row in rows
