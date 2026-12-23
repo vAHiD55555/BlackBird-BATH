@@ -8,7 +8,7 @@ from uuid import uuid4
 from .config import Settings
 from .forex import AccountSpec, ConversionRate, InstrumentSpec
 from .ledger import EventLedger
-from .authority import SupervisorApproval, SupervisorApprovalError, SupervisorAuthority
+from .authority import (\n    SupervisorApproval, SupervisorApprovalClient, SupervisorApprovalError,\n    SupervisorAuthority,\n)
 from .marketdata import (
     BiQuoteProvider, MarketDataError, MarketDataProvider,
     MarketMidProvider, MarketMidSnapshot, TwelveDataMidProvider,
@@ -73,7 +73,7 @@ class PaperBroker:
                  max_quote_age_seconds: int = 10,
                  primary_provider: MarketDataProvider | None = None,
                  secondary_provider: MarketMidProvider | None = None,
-                 supervisor_authority: SupervisorAuthority | None = None):
+                 supervisor_authority: SupervisorApprovalClient | SupervisorAuthority | None = None):
         settings.validate()
         account.validate()
         self.ledger = ledger
