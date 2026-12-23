@@ -1,18 +1,14 @@
 # CI status
 
-## Latest verified run
-- Workflow run: 20
-- Run ID: 51373232784
-- Python 3.10: PASS — 33 tests passed.
-- Python 3.12: PASS — 33 tests passed.
-- The run checked the latest branch head recorded by PR #1: 734f08f15bed5ef57e8bb2ac87b4f6235d69f4b7.
+## Previous verified snapshot
+- Workflow run 20: Python 3.10 — 33 passed; Python 3.12 — 33 passed.
+- That run verified the prior Forex risk implementation before the latest conversion-spread and commission-currency hardening.
 
-## Earlier regression and correction
-An earlier run exposed stale test expectations and an incomplete tested policy snapshot. The following corrections were committed before the successful run:
-- Restored the complete Forex-specific policy method.
-- Kept the generic method fail-closed without contract metadata.
-- Corrected the generic policy assertions.
-- Updated every Forex policy test to supply explicit instrument metadata.
+## Current state
+The risk model has since been tightened:
+- Direct quote-to-account conversion now uses bid; inverse conversion uses reciprocal ask.
+- Commission is explicitly denominated in account currency.
+- Instrument pip/tick and minimum-lot/lot-step relationships are validated.
+- Tests were updated to cover conservative conversion and commission treatment.
 
-## Remaining verification
-The automated suite verifies the implemented calculation and policy boundaries. It does not validate any live market provider, paper-broker fills, margin, financing/swap, gaps, or execution quality. Those components are not implemented yet.
+A fresh CI matrix is required. Do not treat the previous green run as validation of the current branch head.
