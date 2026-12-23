@@ -1,8 +1,7 @@
 """Contract-aware Forex risk calculations for the paper-trading pipeline.
 
-All monetary calculations use Decimal. A conversion quote must explicitly convert
-the instrument's quote currency into the account currency; no implicit FX lookup
-or guessed conversion is performed.
+All monetary calculations use Decimal. Conversion quotes are explicit bid/ask
+markets and are converted conservatively into the account currency.
 """
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -38,14 +37,23 @@ class InstrumentSpec:
     def validate(self) -> None:
         if (not self.symbol.strip() or len(self.base_currency) != 3
                 or len(self.quote_currency) != 3
+                or not self.base_currency.isascii() or not self.quote_currency.isascii()
                 or not self.base_currency.isalpha() or not self.quote_currency.isalpha()):
             raise ValueError("valid symbol and three-letter currencies are required")
-        for name in ("contract_size", "pip_size", "tick_size", "min_lot", "lot_step"):
-            value = dec(getattr(self, name), name)
-            if value <= 0:
-                raise ValueError(f"{name} must be positive")
+        values = {name: dec(getattr(self, name), name) for name in
+                  ("contract_size", "pip_size", "tick_size", "min_lot", "lot_step")}
+        if any(value <= 0 for value in values.values()):
+            raise ValueError("instrument metadata values must be positive")
         if self.base_currency.upper() == self.quote_currency.upper():
             raise ValueError("base and quote currencies must differ")
+        if values["pip_size"] < values["tick_size"]:
+            raise ValueError("pip_size cannot be smaller than tick_size")
+        if (values["pip_size"] / values["tick_size"]) != (
+                values["pip_size"] / values["tick_size"]).to_integral_value():
+            raise ValueError("pip_size must be an integer multiple of tick_size")
+        if (values["min_lot"] / values["lot_step"]) != (
+                values["min_lot"] / values["lot_step"]).to_integral_value():
+            raise ValueError("min_lot must align to lot_step")
 
 
 @dataclass(frozen=True)
@@ -53,26 +61,32 @@ class AccountSpec:
     currency: str
 
     def validate(self) -> None:
-        if len(self.currency) != 3 or not self.currency.isalpha():
+        if (len(self.currency) != 3 or not self.currency.isascii()
+                or not self.currency.isalpha()):
             raise ValueError("account currency must be a three-letter code")
 
 
 @dataclass(frozen=True)
 class ConversionRate:
-    """Rate converting one unit of from_currency into to_currency."""
+    """Bid/ask quote for converting from_currency into to_currency."""
     from_currency: str
     to_currency: str
-    rate: Decimal
+    bid: Decimal
+    ask: Decimal
     timestamp: datetime
     source: str
 
     def validate(self, max_age_seconds: int, now: datetime | None = None) -> None:
-        if len(self.from_currency) != 3 or len(self.to_currency) != 3:
+        if (len(self.from_currency) != 3 or len(self.to_currency) != 3
+                or not self.from_currency.isascii() or not self.to_currency.isascii()
+                or not self.from_currency.isalpha() or not self.to_currency.isalpha()):
             raise ValueError("conversion currencies must be three-letter codes")
         if self.from_currency.upper() == self.to_currency.upper():
             raise ValueError("conversion currencies must differ")
-        if dec(self.rate, "conversion rate") <= 0:
-            raise ValueError("conversion rate must be positive")
+        bid = dec(self.bid, "conversion bid")
+        ask = dec(self.ask, "conversion ask")
+        if bid <= 0 or ask < bid:
+            raise ValueError("invalid conversion bid/ask")
         if not self.source.strip() or self.timestamp.tzinfo is None:
             raise ValueError("conversion source and timezone-aware timestamp are required")
         current = now or datetime.now(timezone.utc)
@@ -92,7 +106,7 @@ class ForexRiskResult:
     executable_entry: Decimal
     stop_loss: Decimal
     price_risk_quote: Decimal
-    costs_quote: Decimal
+    commission_account_currency: Decimal
     conversion_rate: Decimal
     risk_account_currency: Decimal
     account_currency: str
@@ -101,9 +115,9 @@ class ForexRiskResult:
 class ForexRiskCalculator:
     """Conservative stop-risk estimate including spread, slippage and commission.
 
-    slippage_pips_per_side is applied once at entry and once at stop exit.
-    commission_per_lot_round_turn is the provider's total round-turn fee per lot.
-    This estimates risk, not margin.
+    Slippage is charged once at entry and once at stop exit. Commission is
+    explicitly denominated in account currency and is round-turn per lot.
+    This estimates stop risk, not margin, financing, or gap risk.
     """
     def __init__(self, max_quote_age_seconds: int = 10,
                  max_conversion_age_seconds: int = 60):
@@ -123,18 +137,21 @@ class ForexRiskCalculator:
             raise ValueError("explicit quote-to-account conversion is required")
         source = conversion.from_currency.upper()
         destination = conversion.to_currency.upper()
-        rate = dec(conversion.rate, "conversion rate")
+        bid = dec(conversion.bid, "conversion bid")
+        ask = dec(conversion.ask, "conversion ask")
+        # Selling quote currency into account currency uses the conversion bid.
         if source == quote and destination == target:
-            return rate
+            return bid
+        # If the market is quoted account/quote, buying account currency uses ask.
         if source == target and destination == quote:
-            return Decimal("1") / rate
+            return Decimal("1") / ask
         raise ValueError("conversion rate does not connect quote and account currencies")
 
     def calculate(self, *, instrument: InstrumentSpec, account: AccountSpec,
                   snapshot: MarketSnapshot, side: Side, stop_loss: Number,
                   lots: Number, conversion: ConversionRate | None = None,
                   slippage_pips_per_side: Number = "0",
-                  commission_per_lot_round_turn: Number = "0",
+                  commission_per_lot_round_turn_account: Number = "0",
                   now: datetime | None = None) -> ForexRiskResult:
         instrument.validate()
         account.validate()
@@ -156,7 +173,8 @@ class ForexRiskCalculator:
         min_lot = dec(instrument.min_lot, "min_lot")
         lot_step = dec(instrument.lot_step, "lot_step")
         slip = dec(slippage_pips_per_side, "slippage_pips_per_side")
-        commission = dec(commission_per_lot_round_turn, "commission_per_lot_round_turn")
+        commission = dec(commission_per_lot_round_turn_account,
+                         "commission_per_lot_round_turn_account")
         if quantity < min_lot:
             raise ValueError("lots below minimum")
         steps = quantity / lot_step
@@ -181,17 +199,17 @@ class ForexRiskCalculator:
             raise ValueError("unsupported trade side")
 
         distance = abs(entry - stop) + (Decimal("2") * slip * pip_size)
-        units = contract_size * quantity
-        price_risk = distance * units
-        costs = commission * quantity
+        price_risk_quote = distance * contract_size * quantity
         factor = self._conversion_factor(instrument, account, conversion)
         if conversion is not None and instrument.quote_currency.upper() != account.currency.upper():
             conversion.validate(self.max_conversion_age_seconds, current)
-        total_account = (price_risk + costs) * factor
+        commission_account = commission * quantity
+        total_account = price_risk_quote * factor + commission_account
         return ForexRiskResult(
             approved_calculation=True, symbol=instrument.symbol, side=side,
             lots=quantity, executable_entry=entry, stop_loss=stop,
-            price_risk_quote=price_risk, costs_quote=costs,
+            price_risk_quote=price_risk_quote,
+            commission_account_currency=commission_account,
             conversion_rate=factor, risk_account_currency=total_account,
             account_currency=account.currency.upper(),
         )
