@@ -8,7 +8,10 @@ from uuid import uuid4
 from .config import Settings
 from .forex import AccountSpec, ConversionRate, InstrumentSpec
 from .ledger import EventLedger
-from .authority import (\n    SupervisorApproval, SupervisorApprovalClient, SupervisorApprovalError,\n    SupervisorAuthority,\n)
+from .authority import (
+    SupervisorApproval, SupervisorApprovalClient, SupervisorApprovalError,
+    SupervisorAuthority,
+)
 from .marketdata import (
     BiQuoteProvider, MarketDataError, MarketDataProvider,
     MarketMidProvider, MarketMidSnapshot, TwelveDataMidProvider,
