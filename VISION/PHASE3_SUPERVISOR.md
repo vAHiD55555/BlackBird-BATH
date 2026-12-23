@@ -20,6 +20,8 @@
   - a configured risk scale no greater than 1.
 - The supervisor signs a short-lived approval with a proposal fingerprint.
 - The broker verifies the signature through the isolated service, enforces one-time nonce use in its event ledger, and applies the approved quantity scale.
+- Before signing, the supervisor independently reads the broker's hash-chained paper ledger and checks integrity, account currency, open positions, fresh mark coverage, per-trade risk, aggregate open risk, daily loss, drawdown and the latched circuit breaker.
+- The account guard currently supports USD-denominated EURUSD/GBPUSD only; cross-currency conversion and margin are not assumed.
 - Missing service, invalid credentials, stale proposal, rejected signature or replay all fail closed.
 
 ## Security boundary
@@ -31,7 +33,7 @@
 
 ## Not implemented yet
 - Pending-report retry/reconciliation when the supervisor is unavailable.
-- Full supervisor reconciliation against account state, open risk and drawdown.
+- Full reconciliation for multi-currency accounts, margin/leverage, financing and pending report recovery.
 - A formal LIMITED-state transition and policy based on independently evaluated strategy evidence.
 - Model-assisted review with bounded, auditable outputs.
 - External multi-host supervisor deployment and TLS termination.
