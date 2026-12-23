@@ -103,3 +103,36 @@ def test_supervisor_sync_without_pending_reports_does_not_need_supervisor(tmp_pa
     monkeypatch.setattr(sys, "argv", ["bath", "supervisor-sync"])
     cli.main()
     assert '"pending": 0' in capsys.readouterr().out
+
+
+def test_history_check_cli_reports_closed_bar_dataset(tmp_path, monkeypatch, capsys):
+    import sys
+    from datetime import datetime, timedelta, timezone
+
+    opened = (datetime.now(timezone.utc) - timedelta(hours=2)).replace(second=0, microsecond=0)
+    path = tmp_path / "history.csv"
+    path.write_text(
+        "timestamp,open,high,low,close,volume\n"
+        f"{opened.isoformat()},1.1000,1.1010,1.0990,1.1005,100\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        sys, "argv",
+        ["bath", "history-check", "EURUSD", "--csv", str(path), "--timeframe", "H1"],
+    )
+    cli.main()
+    output = capsys.readouterr().out
+    assert '"candle_count": 1' in output
+    assert '"live_execution": false' in output
+
+
+def test_history_check_cli_rejects_missing_csv(tmp_path, monkeypatch, capsys):
+    import sys
+    monkeypatch.setattr(
+        sys, "argv",
+        ["bath", "history-check", "EURUSD", "--csv", str(tmp_path / "missing.csv")],
+    )
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 2
+    assert '"invalid_dataset"' in capsys.readouterr().out
