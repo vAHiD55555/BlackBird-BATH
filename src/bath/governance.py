@@ -131,7 +131,19 @@ class SupervisorGovernance:
         })
         if report_id is not None:
             self._reported_ids[report_id] = agent_id
-        return self._apply_outcome(agent_id, success, critical, persist=True)
+        try:
+            return self._apply_outcome(agent_id, success, critical, persist=True)
+        except Exception:
+            # The outcome event may already be durable while the following
+            # state-change append failed. Rebuild from the ledger so a retry
+            # cannot silently suppress the committed outcome.
+            self._states.clear()
+            self._outcomes.clear()
+            self._consecutive_failures.clear()
+            self._probation_successes.clear()
+            self._reported_ids.clear()
+            self._rebuild()
+            raise
 
     def _apply_outcome(self, agent_id: str, success: bool,
                        critical: bool, *, persist: bool) -> AgentState:
