@@ -50,14 +50,16 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - Data freshness, timestamp alignment and divergence gate.
 - SQLite immutable SHA-256 hash-chained event ledger with tamper detection and append lockout.
 - Deterministic paper fill model for market entry/exit, gap-aware stops and PnL.
-- Stateful paper broker with event replay, account balance/equity, open positions, mark-to-market, daily loss, drawdown, stop monitoring and audited rejections.\n- Signed, expiring, single-use supervisor approvals with proposal fingerprinting and optional risk scaling.
+- Stateful paper broker with event replay, account balance/equity, open positions, mark-to-market, daily loss, drawdown, stop monitoring and audited rejections.
+- Signed, expiring, single-use supervisor approvals with proposal fingerprinting and optional risk scaling.
 - Read-only market-data check and verification CLI commands.
 
 ## Not implemented yet
 - Live provider reachability/quality validation from the intended Android/Termux or hosting environment.
 - Historical candle ingestion and tested Forex strategies.
 - Margin, leverage, financing/swap, rollover, partial fills and liquidity impact.
-- Supervisor agent service/state machine that issues approvals, agent probation/quarantine and reviewed circuit-breaker recovery.\n- Autonomous scheduling, model gateway and dashboard.
+- Supervisor agent service/state machine that issues approvals, agent probation/quarantine and reviewed circuit-breaker recovery.
+- Autonomous scheduling, model gateway and dashboard.
 - Live execution is excluded from v1.
 
 ## Important
