@@ -1,7 +1,7 @@
 """Stateful paper-only broker backed by verified market data and event ledger."""
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_DOWN
 import os
 from typing import Mapping
 from uuid import uuid4
@@ -467,7 +467,29 @@ class PaperBroker:
             "timestamp": current.isoformat(),
         })
         self._used_approval_nonces.add(approval.nonce)
-        effective_quantity = Decimal(str(proposal.quantity)) * risk_scale
+        try:
+            instrument.validate()
+            raw_quantity = Decimal(str(proposal.quantity)) * risk_scale
+            steps = (raw_quantity / instrument.lot_step).to_integral_value(
+                rounding=ROUND_DOWN
+            )
+            effective_quantity = steps * instrument.lot_step
+        except (ValueError, ArithmeticError) as exc:
+            raise PaperExecutionRejected(
+                f"invalid instrument lot metadata: {exc}"
+            ) from exc
+        if effective_quantity < instrument.min_lot:
+            self.ledger.append("paper.proposal_rejected", {
+                "proposal_id": proposal.proposal_id,
+                "agent_id": proposal.agent_id,
+                "reason": "supervisor_scaled_quantity_below_minimum_lot",
+                "approved_risk_scale": str(risk_scale),
+                "scaled_quantity": str(effective_quantity),
+                "timestamp": current.isoformat(),
+            })
+            raise PaperExecutionRejected(
+                "supervisor risk scaling leaves quantity below instrument minimum lot"
+            )
         effective_proposal = replace(proposal, quantity=float(effective_quantity))
         if self._positions:
             metrics = self.mark_to_market(now=current)
