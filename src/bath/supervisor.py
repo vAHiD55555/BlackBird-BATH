@@ -139,11 +139,14 @@ def policy_from_env(governance: SupervisorGovernance | None = None) -> Superviso
 
 def make_server(authority: SupervisorAuthority, host: str = "127.0.0.1",
                 port: int = 8765,
-                review_policy: SupervisorReviewPolicy | None = None) -> ThreadingHTTPServer:
+                review_policy: SupervisorReviewPolicy | None = None,
+                broker_token: str | None = None) -> ThreadingHTTPServer:
     if host not in {"127.0.0.1", "::1", "localhost"}:
         raise ValueError("supervisor service must bind to loopback only")
     if review_policy is None:
         raise ValueError("independent supervisor review policy is required")
+    if broker_token is not None and len(broker_token.encode("utf-8")) < 32:
+        raise ValueError("broker report token must be at least 32 bytes")
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "BATH-Supervisor/0.2"
@@ -174,11 +177,30 @@ def make_server(authority: SupervisorAuthority, host: str = "127.0.0.1",
             return data
 
         def do_POST(self):
-            if self.path not in {"/v1/approve", "/v1/verify"}:
+            if self.path not in {"/v1/approve", "/v1/verify", "/v1/outcome"}:
                 self._reply(404, {"ok": False, "error": "not found"})
                 return
             try:
                 data = self._read_json()
+                if self.path == "/v1/outcome":
+                    auth = self.headers.get("Authorization", "")
+                    supplied = auth[7:] if auth.startswith("Bearer ") else ""
+                    if not broker_token or not hmac.compare_digest(
+                        broker_token.encode(), supplied.encode()
+                    ):
+                        self._reply(403, {"ok": False, "error": "broker authentication failed"})
+                        return
+                    if review_policy.governance is None:
+                        self._reply(503, {"ok": False, "error": "governance store unavailable"})
+                        return
+                    state = review_policy.governance.record_outcome(
+                        str(data["agent_id"]),
+                        success=data["success"],
+                        critical=data.get("critical", False),
+                        reason=str(data.get("reason", "")),
+                    )
+                    self._reply(200, {"ok": True, "state": state.value})
+                    return
                 proposal = _proposal_from_payload(data["proposal"])
                 if self.path == "/v1/approve":
                     agent_id = proposal.agent_id
@@ -241,7 +263,8 @@ def serve(host: str | None = None, port: int | None = None) -> None:
     policy = policy_from_env(governance)
     bind_host = host or os.getenv("BATH_SUPERVISOR_HOST", "127.0.0.1")
     bind_port = port or int(os.getenv("BATH_SUPERVISOR_PORT", "8765"))
-    server = make_server(authority, bind_host, bind_port, policy)
+    broker_token = os.getenv("BATH_SUPERVISOR_BROKER_TOKEN", "")
+    server = make_server(authority, bind_host, bind_port, policy, broker_token or None)
     try:
         server.serve_forever(poll_interval=0.25)
     except KeyboardInterrupt:
