@@ -128,3 +128,32 @@ def test_concurrent_duplicate_report_id_is_applied_once(tmp_path):
     assert len(results) == 16
     assert g.history("trader-a") == (False,)
     assert g.state("trader-a") == AgentState.PROBATION
+
+
+def test_committed_outcome_is_recovered_if_state_change_append_fails(tmp_path, monkeypatch):
+    g = governance(tmp_path, max_consecutive_failures=2)
+    g.register_agent("trader-a")
+    original_append = g.ledger.append
+    failed = {"once": False}
+
+    def flaky_append(event_type, payload):
+        if event_type == "supervisor.agent_state_changed" and not failed["once"]:
+            failed["once"] = True
+            raise OSError("simulated disk interruption after outcome commit")
+        return original_append(event_type, payload)
+
+    monkeypatch.setattr(g.ledger, "append", flaky_append)
+    with pytest.raises(OSError, match="simulated disk interruption"):
+        g.record_outcome(
+            "trader-a", success=False, critical=True, report_id="durable-report"
+        )
+    monkeypatch.setattr(g.ledger, "append", original_append)
+    assert g.state("trader-a") == AgentState.QUARANTINED
+    assert g.record_outcome(
+        "trader-a", success=False, critical=True, report_id="durable-report"
+    ) == AgentState.QUARANTINED
+    assert sum(
+        1 for event in g.ledger.read_all()
+        if event["event_type"] == "supervisor.agent_outcome"
+        and event["payload"].get("report_id") == "durable-report"
+    ) == 1
