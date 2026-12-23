@@ -4,6 +4,7 @@ import sqlite3
 from pathlib import Path
 
 from .config import Settings, load_dotenv
+from .authority import SupervisorAuthority
 from .marketdata import (
     BiQuoteProvider, DataQualityGate, MarketDataError, TwelveDataMidProvider,
 )
@@ -57,11 +58,14 @@ def marketdata_verify(symbol: str, pip_size: str) -> dict:
 def main():
     parser = argparse.ArgumentParser(prog="bath")
     parser.add_argument(
-        "command", choices=["health", "marketdata-check", "marketdata-verify"]
+        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key"]
     )
     parser.add_argument("symbol", nargs="?")
     parser.add_argument("pip_size", nargs="?")
     args = parser.parse_args()
+    if args.command == "generate-supervisor-key":
+        print(SupervisorAuthority.generate_secret())
+        return
     if args.command == "health":
         settings = Settings.from_env()
         print(json.dumps(health(settings), indent=2))
