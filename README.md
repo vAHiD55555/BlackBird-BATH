@@ -19,8 +19,13 @@ python -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env
-bath generate-supervisor-key  # copy output into BATH_SUPERVISOR_HMAC_KEY in .env
+cp .env.supervisor.example .env.supervisor
+bath generate-supervisor-key  # store only in .env.supervisor
+bath generate-agent-token     # set in .env and BATH_SUPERVISOR_AGENT_TOKENS in .env.supervisor
 pytest -q
+
+# Start this in a separate terminal/process (supervisor-only environment):
+bath supervisor-serve
 bath health
 ```
 
