@@ -155,3 +155,15 @@ def test_gross_pnl_rejects_invalid_lot_step():
             position_side=Side.BUY, entry_price="1.1000", exit_price="1.1010",
             lots="0.015", instrument=instrument(),
         )
+
+def test_paper_fill_rejects_non_positive_stop_and_prices():
+    with pytest.raises(ValueError, match="stop_loss must be positive"):
+        PaperExecutionModel().stop_fill(
+            snapshot=snapshot(bid=1.0980, ask=1.0982), instrument=instrument(),
+            position_side=Side.BUY, stop_loss="0", now=NOW,
+        )
+    with pytest.raises(ValueError, match="prices must be positive"):
+        PaperExecutionModel.gross_pnl_quote(
+            position_side=Side.BUY, entry_price="0", exit_price="1.1010",
+            lots="0.10", instrument=instrument(),
+        )
