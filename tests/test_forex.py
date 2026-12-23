@@ -79,7 +79,7 @@ def test_stale_quote_rejected(age):
 
 def test_stale_conversion_rejected():
     old = NOW - timedelta(seconds=61)
-    conversion = ConversionRate("JPY", "USD", Decimal("0.0067"), old, "fx-feed")
+    conversion = ConversionRate("JPY", "USD", Decimal("0.00669"), Decimal("0.00671"), old, "fx-feed")
     with pytest.raises(ValueError, match="stale conversion"):
         ForexRiskCalculator().calculate(
             instrument=instrument("EURJPY", "JPY"), account=AccountSpec("USD"),
@@ -140,7 +140,7 @@ def test_jpy_pair_uses_explicit_jpy_pip_size_for_slippage():
         slippage_pips_per_side="1", now=NOW,
     )
     assert result.price_risk_quote == Decimal("1400.00")
-    assert result.risk_account_currency == Decimal("9.380000")
+    assert result.risk_account_currency == Decimal("9.366000")
 
 def test_conversion_uses_conservative_bid_and_account_currency_commission():
     conversion = ConversionRate("JPY", "USD", Decimal("0.00669"),
