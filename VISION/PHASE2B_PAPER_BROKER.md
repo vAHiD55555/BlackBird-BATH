@@ -35,5 +35,5 @@ Dedicated tests cover account initialization, approved/rejected entries, duplica
 1. Add margin/leverage and financing/swap models with explicit instrument/account rules.
 2. Add trading-session, weekend and holiday handling.
 3. Add a strategy interface and event-driven paper loop, but keep the scheduler disabled until data reachability is proven.
-4. Add agent probation/quarantine, independent strategy review, full account-state reconciliation and a reviewed circuit-breaker recovery/reset workflow.
+4. Add formal LIMITED-state transitions, cross-currency/margin account reconciliation and a reviewed circuit-breaker recovery/reset workflow.
 5. Run long-duration paper tests and walk-forward evaluation before any performance claim.
