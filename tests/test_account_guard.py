@@ -146,20 +146,35 @@ def test_supervisor_guard_includes_spread_slippage_and_commission_buffer(tmp_pat
 
 
 def test_global_account_state_block_does_not_penalize_agent(tmp_path):
+    import threading
+    from bath.authority import SupervisorAuthority, SupervisorApprovalClient
     from bath.governance import AgentState, SupervisorGovernance
-    from bath.supervisor import SupervisorReviewPolicy
+    from bath.supervisor import SupervisorReviewPolicy, make_server
 
     ledger = initialized_ledger(tmp_path)
     ledger.append("paper.trading_halted", {"reason": "max_drawdown"})
     governance = SupervisorGovernance(
         EventLedger(str(tmp_path / "governance.sqlite3"))
     )
+    token = "agent-token-at-least-32-bytes-long"
     policy = SupervisorReviewPolicy(
-        agent_tokens={"trader-a": "agent-token-at-least-32-bytes-long"},
+        agent_tokens={"trader-a": token},
         governance=governance,
         account_guard=guard(ledger),
     )
-    with pytest.raises(SupervisorApprovalError, match="circuit breaker"):
-        policy.review(proposal(), now=NOW)
-    assert governance.state("trader-a") == AgentState.ACTIVE
-    assert governance.history("trader-a") == ()
+    server = make_server(SupervisorAuthority("test-supervisor-secret-at-least-32-bytes-long"),
+                         port=0, review_policy=policy)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = SupervisorApprovalClient(
+            f"http://127.0.0.1:{server.server_address[1]}"
+        )
+        with pytest.raises(SupervisorApprovalError, match="circuit breaker"):
+            client.request_approval(proposal(), agent_token=token)
+        assert governance.state("trader-a") == AgentState.ACTIVE
+        assert governance.history("trader-a") == ()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
