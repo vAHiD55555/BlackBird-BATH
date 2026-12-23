@@ -124,3 +124,15 @@ def test_supervisor_account_guard_uses_realized_daily_loss_after_close(tmp_path)
     })
     with pytest.raises(SupervisorApprovalError, match="daily-loss"):
         guard(ledger, daily_loss_limit="0.01").snapshot(now=NOW)
+
+
+def test_supervisor_policy_uses_independent_account_risk_guard(tmp_path):
+    from bath.supervisor import SupervisorReviewPolicy
+    account_guard = guard(initialized_ledger(tmp_path))
+    policy = SupervisorReviewPolicy(
+        agent_tokens={"trader-a": "agent-token-at-least-32-bytes-long"},
+        allowed_symbols={"EURUSD"},
+        risk_scale="0.5",
+        account_guard=account_guard,
+    )
+    assert policy.review(proposal(), now=NOW) == "0.5"
