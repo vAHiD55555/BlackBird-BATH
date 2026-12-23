@@ -13,8 +13,8 @@ def fixture():
 def test_legacy_policy_path_fails_closed_without_contract_metadata():
     p, q = fixture()
     result = PolicyEngine(Settings()).evaluate(p, q, equity=10_000)
-    assert result.approved
-    assert result.reason == "approved_for_paper_pipeline_only"
+    assert not result.approved
+    assert result.reason == "forex_contract_metadata_required"
 
 def test_supervisor_outage_fails_closed():
     p, q = fixture()
