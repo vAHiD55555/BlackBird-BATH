@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Mapping
 from uuid import uuid4
 
-from .config import Settings
+from .config import Settings, load_dotenv
 from .forex import AccountSpec, ConversionRate, InstrumentSpec
 from .ledger import EventLedger
 from .marketdata import (
@@ -181,6 +181,7 @@ class PaperBroker:
 
     def _secondary(self) -> MarketMidProvider:
         if self.secondary_provider is None:
+            load_dotenv()
             self.secondary_provider = TwelveDataMidProvider.from_env()
         return self.secondary_provider
 
@@ -398,15 +399,11 @@ class PaperBroker:
         self._last_metrics = None
         return position
 
-    def close_position(self, *, position_id: str,
-                       stop_triggered: bool = False,
-                       now: datetime | None = None) -> PaperCloseResult:
-        position = self._positions.get(position_id)
-        if position is None:
-            raise PaperExecutionRejected("position not found")
-        current = now or datetime.now(timezone.utc)
-        snapshot = self._primary_quote(position.instrument.symbol, current)
-        conversion = self._conversion(position.instrument, current)
+    def _close_position_with_data(self, *, position: PaperPosition,
+                                  snapshot: MarketSnapshot,
+                                  conversion: ConversionRate | None,
+                                  stop_triggered: bool,
+                                  current: datetime) -> PaperCloseResult:
         if stop_triggered:
             fill = self.execution.stop_fill(
                 snapshot=snapshot, instrument=position.instrument,
@@ -456,14 +453,37 @@ class PaperBroker:
             "net_trade_pnl": str(net_trade_pnl),
             "balance_after": str(balance_after),
         })
-        del self._positions[position_id]
+        del self._positions[position.position_id]
         self._balance = balance_after
         self._last_metrics = None
         return PaperCloseResult(
-            position_id, fill, pnl_quote, pnl_account,
+            position.position_id, fill, pnl_quote, pnl_account,
             position.entry_commission, exit_commission,
             net_trade_pnl, balance_after,
         )
+
+    def close_position(self, *, position_id: str,
+                       stop_triggered: bool = False,
+                       now: datetime | None = None) -> PaperCloseResult:
+        position = self._positions.get(position_id)
+        if position is None:
+            raise PaperExecutionRejected("position not found")
+        current = now or datetime.now(timezone.utc)
+        try:
+            snapshot = self._primary_quote(position.instrument.symbol, current)
+            conversion = self._conversion(position.instrument, current)
+            return self._close_position_with_data(
+                position=position, snapshot=snapshot, conversion=conversion,
+                stop_triggered=stop_triggered, current=current,
+            )
+        except PaperExecutionRejected as exc:
+            self.ledger.append("paper.close_rejected", {
+                "position_id": position.position_id,
+                "proposal_id": position.proposal_id,
+                "reason": str(exc),
+                "timestamp": current.isoformat(),
+            })
+            raise
 
     def check_stops(self, *, now: datetime | None = None) -> list[PaperCloseResult]:
         current = now or datetime.now(timezone.utc)
@@ -483,9 +503,10 @@ class PaperBroker:
                 else ask >= position.stop_loss
             )
             if triggered:
-                results.append(self.close_position(
-                    position_id=position.position_id,
-                    stop_triggered=True, now=current,
+                conversion = self._conversion(position.instrument, current)
+                results.append(self._close_position_with_data(
+                    position=position, snapshot=snapshot, conversion=conversion,
+                    stop_triggered=True, current=current,
                 ))
         return results
 
