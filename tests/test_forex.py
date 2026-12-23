@@ -28,11 +28,11 @@ def test_buy_uses_ask_and_includes_spread_and_two_sided_slippage():
         instrument=instrument(), account=AccountSpec("USD"),
         snapshot=quote(), side=Side.BUY, stop_loss="1.0990", lots="0.10",
         slippage_pips_per_side="0.5",
-        commission_per_lot_round_turn="7", now=NOW,
+        commission_per_lot_round_turn_account="7", now=NOW,
     )
     assert result.executable_entry == Decimal("1.1001")
     assert result.price_risk_quote == Decimal("12.0")
-    assert result.costs_quote == Decimal("0.70")
+    assert result.commission_account_currency == Decimal("0.70")
     assert result.risk_account_currency == Decimal("12.700")
 
 
@@ -47,23 +47,23 @@ def test_sell_uses_bid_and_checks_stop_against_ask():
 
 
 def test_quote_currency_conversion_is_explicit_and_applied():
-    conversion = ConversionRate("JPY", "USD", Decimal("0.0067"), NOW, "fx-feed")
+    conversion = ConversionRate("JPY", "USD", Decimal("0.00669"), Decimal("0.00671"), NOW, "fx-feed")
     result = ForexRiskCalculator().calculate(
         instrument=instrument("EURJPY", "JPY"), account=AccountSpec("USD"),
         snapshot=quote("EURJPY", "160.00", "160.02"), side=Side.BUY,
         stop_loss="159.90", lots="0.10", conversion=conversion, now=NOW,
     )
-    assert result.risk_account_currency == Decimal("8.040000")
+    assert result.risk_account_currency == Decimal("8.028000")
 
 
 def test_inverse_conversion_is_supported():
-    conversion = ConversionRate("USD", "JPY", Decimal("150"), NOW, "fx-feed")
+    conversion = ConversionRate("USD", "JPY", Decimal("149.99"), Decimal("150.01"), NOW, "fx-feed")
     result = ForexRiskCalculator().calculate(
         instrument=instrument("EURJPY", "JPY"), account=AccountSpec("USD"),
         snapshot=quote("EURJPY", "160.00", "160.02"), side=Side.BUY,
         stop_loss="159.90", lots="0.10", conversion=conversion, now=NOW,
     )
-    assert result.conversion_rate == Decimal(1) / Decimal(150)
+    assert result.conversion_rate == Decimal(1) / Decimal("150.01")
 
 
 @pytest.mark.parametrize("age", [11, 3600])
@@ -120,7 +120,7 @@ def test_nan_commission_rejected():
         ForexRiskCalculator().calculate(
             instrument=instrument(), account=AccountSpec("USD"),
             snapshot=quote(), side=Side.BUY, stop_loss="1.0990",
-            lots="0.10", commission_per_lot_round_turn="NaN", now=NOW,
+            lots="0.10", commission_per_lot_round_turn_account="NaN", now=NOW,
         )
 
 def test_stop_price_must_align_to_instrument_tick():
@@ -132,7 +132,7 @@ def test_stop_price_must_align_to_instrument_tick():
         )
 
 def test_jpy_pair_uses_explicit_jpy_pip_size_for_slippage():
-    conversion = ConversionRate("JPY", "USD", Decimal("0.0067"), NOW, "fx-feed")
+    conversion = ConversionRate("JPY", "USD", Decimal("0.00669"), Decimal("0.00671"), NOW, "fx-feed")
     result = ForexRiskCalculator().calculate(
         instrument=instrument("EURJPY", "JPY"), account=AccountSpec("USD"),
         snapshot=quote("EURJPY", "160.00", "160.02"), side=Side.BUY,
@@ -141,3 +141,17 @@ def test_jpy_pair_uses_explicit_jpy_pip_size_for_slippage():
     )
     assert result.price_risk_quote == Decimal("1400.00")
     assert result.risk_account_currency == Decimal("9.380000")
+
+def test_conversion_uses_conservative_bid_and_account_currency_commission():
+    conversion = ConversionRate("JPY", "USD", Decimal("0.00669"),
+                                Decimal("0.00671"), NOW, "fx-feed")
+    result = ForexRiskCalculator().calculate(
+        instrument=instrument("EURJPY", "JPY"), account=AccountSpec("USD"),
+        snapshot=quote("EURJPY", "160.00", "160.02"), side=Side.BUY,
+        stop_loss="159.90", lots="0.10", conversion=conversion,
+        commission_per_lot_round_turn_account="7", now=NOW,
+    )
+    assert result.conversion_rate == Decimal("0.00669")
+    assert result.price_risk_quote == Decimal("1200.00")
+    assert result.commission_account_currency == Decimal("0.70")
+    assert result.risk_account_currency == Decimal("8.728000")
