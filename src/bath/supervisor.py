@@ -15,7 +15,8 @@ from .authority import (
 from .config import load_dotenv
 from .models import Side, TradeProposal
 from .governance import AgentState, SupervisorGovernance
-from .ledger import EventLedger\nfrom .account_guard import PaperAccountRiskGuard
+from .ledger import EventLedger
+from .account_guard import PaperAccountRiskGuard
 
 
 MAX_REQUEST_BYTES = 16 * 1024
@@ -123,7 +124,8 @@ class SupervisorReviewPolicy:
         return scale
 
 
-def policy_from_env(governance: SupervisorGovernance | None = None,\n                    account_guard: PaperAccountRiskGuard | None = None) -> SupervisorReviewPolicy:
+def policy_from_env(governance: SupervisorGovernance | None = None,
+                    account_guard: PaperAccountRiskGuard | None = None) -> SupervisorReviewPolicy:
     load_dotenv(".env.supervisor")
     try:
         agent_tokens = json.loads(os.getenv("BATH_SUPERVISOR_AGENT_TOKENS", "{}"))
@@ -138,6 +140,8 @@ def policy_from_env(governance: SupervisorGovernance | None = None,\n           
         max_proposal_age_seconds=int(os.getenv("BATH_SUPERVISOR_MAX_PROPOSAL_AGE_SECONDS", "5")),
         risk_scale=os.getenv("BATH_SUPERVISOR_APPROVAL_RISK_SCALE", "0.5"),
         reviewer_id=os.getenv("BATH_SUPERVISOR_REVIEWER_ID", "supervisor-local"),
+        governance=governance,
+        account_guard=account_guard,
     )
 
 
