@@ -53,12 +53,12 @@ class PaperExecutionModel:
     def entry_fill(self, *, snapshot: MarketSnapshot, instrument: InstrumentSpec,
                    side: Side, slippage_pips_per_side: Number = "0",
                    now: datetime | None = None) -> PaperFill:
-        bid, ask, _ = self._validate(snapshot, instrument, now)
+        bid, ask, executed_at = self._validate(snapshot, instrument, now)
         slip = self._slippage(instrument, slippage_pips_per_side)
         if side == Side.BUY:
-            return PaperFill(side, ask + slip, snapshot.timestamp, "market_entry", slip)
+            return PaperFill(side, ask + slip, executed_at, "market_entry", slip)
         if side == Side.SELL:
-            return PaperFill(side, bid - slip, snapshot.timestamp, "market_entry", slip)
+            return PaperFill(side, bid - slip, executed_at, "market_entry", slip)
         raise ValueError("unsupported trade side")
 
     def exit_fill(self, *, snapshot: MarketSnapshot, instrument: InstrumentSpec,
@@ -67,9 +67,9 @@ class PaperExecutionModel:
         bid, ask, _ = self._validate(snapshot, instrument, now)
         slip = self._slippage(instrument, slippage_pips_per_side)
         if position_side == Side.BUY:
-            return PaperFill(position_side, bid - slip, snapshot.timestamp, "market_exit", slip)
+            return PaperFill(position_side, bid - slip, executed_at, "market_exit", slip)
         if position_side == Side.SELL:
-            return PaperFill(position_side, ask + slip, snapshot.timestamp, "market_exit", slip)
+            return PaperFill(position_side, ask + slip, executed_at, "market_exit", slip)
         raise ValueError("unsupported trade side")
 
     def stop_fill(self, *, snapshot: MarketSnapshot, instrument: InstrumentSpec,
@@ -94,7 +94,7 @@ class PaperExecutionModel:
             price = max(stop, ask) + slip
         else:
             raise ValueError("unsupported trade side")
-        return PaperFill(position_side, price, snapshot.timestamp, "stop_loss", slip)
+        return PaperFill(position_side, price, executed_at, "stop_loss", slip)
 
     @staticmethod
     def gross_pnl_quote(*, position_side: Side, entry_price: Number,
