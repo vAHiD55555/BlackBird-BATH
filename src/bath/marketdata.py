@@ -167,7 +167,7 @@ class TwelveDataMidProvider:
     BASE_URL = "https://api.twelvedata.com/time_series"
 
     def __init__(self, api_key: str, *, timeout_seconds: float = 5.0,
-                 max_age_seconds: int = 90, opener: Callable = urlopen):
+                 max_age_seconds: int = 180, opener: Callable = urlopen):
         if not isinstance(api_key, str) or not api_key.strip():
             raise ValueError("Twelve Data API key is required")
         if timeout_seconds <= 0 or max_age_seconds <= 0:
