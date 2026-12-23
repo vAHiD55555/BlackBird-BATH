@@ -176,3 +176,9 @@ def test_twelve_data_provider_from_env_requires_key(monkeypatch):
     monkeypatch.setenv("BATH_TWELVE_DATA_API_KEY", "local-test-key")
     provider = TwelveDataMidProvider.from_env()
     assert provider._api_key == "local-test-key"
+
+def test_data_quality_gate_rejects_same_provider_twice():
+    primary = MarketSnapshot("EURUSD", 1.0999, 1.1001, NOW, "biquote:feed")
+    secondary = MarketMidSnapshot("EURUSD", Decimal("1.1000"), NOW, "biquote:second-endpoint")
+    with pytest.raises(MarketDataError, match="independent market data providers"):
+        DataQualityGate().compare(primary, secondary, pip_size="0.0001", now=NOW)
