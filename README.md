@@ -46,6 +46,7 @@ bath marketdata-verify EURUSD 0.0001
 Validate an offline historical CSV dataset (timestamp,open,high,low,close; optional volume):
 ```bash
 bath history-check EURUSD --csv ./EURUSD_H1.csv --timeframe H1
+bath backtest EURUSD --csv ./EURUSD_H1.csv --timeframe H1
 ```
 
 If editable installation is inconvenient:
@@ -73,6 +74,7 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - Independent supervisor account-risk preflight against the broker ledger, including fresh open-position marks, per-trade/aggregate risk, spread/slippage/commission buffers, daily loss, drawdown and circuit-breaker state.
 - Read-only market-data check and verification CLI commands.
 - Strict offline CSV Forex candle ingestion with UTC timestamps, OHLC validation, duplicate/future/incomplete-bar rejection, gap reporting and closed-bar-only strategy visibility.
+- Deterministic no-lookahead backtester: signals on closed bars, next-bar-open fills, cost-aware sizing, stop-gap handling and walk-forward fold planner. SMA crossover is a research baseline only.
 
 ## Not implemented yet
 - Live provider reachability/quality validation from the intended Android/Termux or hosting environment.
