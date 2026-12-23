@@ -198,3 +198,15 @@ def test_broker_public_state_views_are_read_only(tmp_path):
     assert position.position_id in instance.positions
     with pytest.raises(AttributeError):
         instance.balance = Decimal("1")
+
+def test_missing_secondary_source_is_audited_and_blocks_entry(tmp_path):
+    instance = broker(tmp_path)
+    with pytest.raises(PaperExecutionRejected, match="independent_data_source_missing"):
+        instance.open_position(
+            proposal=proposal(), snapshot=quote(), instrument=instrument(),
+            secondary_mid=None, now=NOW,
+        )
+    rejected = instance.ledger.read_all()[-1]
+    assert rejected["event_type"] == "paper.proposal_rejected"
+    assert rejected["payload"]["secondary_source"] is None
+    assert not instance.positions
