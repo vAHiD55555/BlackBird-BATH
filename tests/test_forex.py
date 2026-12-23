@@ -130,3 +130,14 @@ def test_stop_price_must_align_to_instrument_tick():
             snapshot=quote(), side=Side.BUY, stop_loss="1.099001",
             lots="0.10", now=NOW,
         )
+
+def test_jpy_pair_uses_explicit_jpy_pip_size_for_slippage():
+    conversion = ConversionRate("JPY", "USD", Decimal("0.0067"), NOW, "fx-feed")
+    result = ForexRiskCalculator().calculate(
+        instrument=instrument("EURJPY", "JPY"), account=AccountSpec("USD"),
+        snapshot=quote("EURJPY", "160.00", "160.02"), side=Side.BUY,
+        stop_loss="159.90", lots="0.10", conversion=conversion,
+        slippage_pips_per_side="1", now=NOW,
+    )
+    assert result.price_risk_quote == Decimal("1400.00")
+    assert result.risk_account_currency == Decimal("9.380000")
