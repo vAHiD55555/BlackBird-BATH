@@ -211,6 +211,11 @@ class PaperBroker:
                       supervisor_available: bool = True,
                       now: datetime | None = None) -> PaperPosition:
         if proposal.proposal_id in self.used_proposal_ids:
+            self.ledger.append("paper.proposal_rejected", {
+                "proposal_id": proposal.proposal_id,
+                "reason": "proposal_id already consumed",
+                "timestamp": (now or datetime.now(timezone.utc)).isoformat(),
+            })
             raise PaperExecutionRejected("proposal_id already consumed")
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
@@ -238,6 +243,18 @@ class PaperBroker:
             supervisor_available=supervisor_available,
         )
         if not decision.approved:
+            self.ledger.append("paper.proposal_rejected", {
+                "proposal_id": proposal.proposal_id,
+                "symbol": proposal.symbol,
+                "reason": decision.reason,
+                "timestamp": current.isoformat(),
+                "primary_source": snapshot.source,
+                "primary_bid": str(snapshot.bid),
+                "primary_ask": str(snapshot.ask),
+                "secondary_source": secondary_mid.source,
+                "secondary_mid": str(secondary_mid.mid),
+                "secondary_timestamp": secondary_mid.timestamp.isoformat(),
+            })
             raise PaperExecutionRejected(decision.reason)
 
         fill = self.execution.entry_fill(
@@ -267,6 +284,14 @@ class PaperBroker:
             "entry_commission": str(position.entry_commission),
             "risk_amount": str(position.risk_amount),
             "source": position.source,
+            "quote_bid": str(snapshot.bid),
+            "quote_ask": str(snapshot.ask),
+            "quote_timestamp": snapshot.timestamp.isoformat(),
+            "slippage_price": str(fill.slippage_price),
+            "commission_per_lot_round_turn_account": str(self.commission),
+            "secondary_source": secondary_mid.source,
+            "secondary_mid": str(secondary_mid.mid),
+            "secondary_timestamp": secondary_mid.timestamp.isoformat(),
             "instrument": self._instrument_payload(instrument),
             "balance_after": str(balance_after),
         })
@@ -317,6 +342,11 @@ class PaperBroker:
             "closed_at": fill.timestamp.isoformat(),
             "exit_price": str(fill.price),
             "reason": fill.reason,
+            "quote_bid": str(snapshot.bid),
+            "quote_ask": str(snapshot.ask),
+            "quote_timestamp": snapshot.timestamp.isoformat(),
+            "source": snapshot.source,
+            "slippage_price": str(fill.slippage_price),
             "pnl_quote": str(pnl_quote),
             "pnl_account": str(pnl_account),
             "entry_commission": str(position.entry_commission),
@@ -344,7 +374,7 @@ class PaperBroker:
                 raise PaperExecutionRejected(
                     f"missing stop-monitor quote for {position.instrument.symbol}"
                 )
-            snapshot.validate()
+            self.execution._validate(snapshot, position.instrument, now)
             if snapshot.symbol.upper() != position.instrument.symbol.upper():
                 raise PaperExecutionRejected("stop-monitor symbol mismatch")
             bid = Decimal(str(snapshot.bid))
@@ -406,6 +436,10 @@ class PaperBroker:
                 "ask": str(snapshot.ask),
                 "timestamp": snapshot.timestamp.isoformat(),
                 "source": snapshot.source,
+                "conversion_bid": str(conversions[position.instrument.symbol].bid)
+                    if conversions.get(position.instrument.symbol) is not None else None,
+                "conversion_ask": str(conversions[position.instrument.symbol].ask)
+                    if conversions.get(position.instrument.symbol) is not None else None,
                 "mark_price": str(fill.price),
                 "unrealized_net": str(pnl_account - exit_commission),
             })
