@@ -202,3 +202,10 @@ def test_supervisor_account_guard_rejects_malformed_drawdown_baselines(tmp_path)
     })
     with pytest.raises(SupervisorApprovalError, match="baseline metrics"):
         guard(ledger).snapshot(now=NOW)
+
+
+def test_supervisor_account_guard_rejects_non_usd_until_conversion_is_supported(tmp_path):
+    with pytest.raises(ValueError, match="USD accounts only"):
+        PaperAccountRiskGuard(
+            initialized_ledger(tmp_path), account_currency="SGD"
+        )
