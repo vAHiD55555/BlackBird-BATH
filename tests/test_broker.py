@@ -200,7 +200,8 @@ def test_broker_public_state_views_are_read_only(tmp_path):
 
 
 def test_missing_secondary_source_is_audited_and_blocks_entry(tmp_path, monkeypatch):
-    instance = broker(tmp_path, secondary=None)
+    instance = broker(tmp_path)
+    instance.secondary_provider = None
     monkeypatch.delenv("BATH_TWELVE_DATA_API_KEY", raising=False)
     with pytest.raises(PaperExecutionRejected, match="independent market data unavailable"):
         instance.open_position(
