@@ -53,7 +53,7 @@ def test_quote_currency_conversion_is_explicit_and_applied():
         snapshot=quote("EURJPY", "160.00", "160.02"), side=Side.BUY,
         stop_loss="159.90", lots="0.10", conversion=conversion, now=NOW,
     )
-    assert result.risk_account_currency == Decimal("8.028000")
+    assert result.risk_account_currency == Decimal("8.052000")
 
 
 def test_inverse_conversion_is_supported():
@@ -63,7 +63,7 @@ def test_inverse_conversion_is_supported():
         snapshot=quote("EURJPY", "160.00", "160.02"), side=Side.BUY,
         stop_loss="159.90", lots="0.10", conversion=conversion, now=NOW,
     )
-    assert result.conversion_rate == Decimal(1) / Decimal("150.01")
+    assert result.conversion_rate == Decimal(1) / Decimal("149.99")
 
 
 @pytest.mark.parametrize("age", [11, 3600])
@@ -140,9 +140,9 @@ def test_jpy_pair_uses_explicit_jpy_pip_size_for_slippage():
         slippage_pips_per_side="1", now=NOW,
     )
     assert result.price_risk_quote == Decimal("1400.00")
-    assert result.risk_account_currency == Decimal("9.366000")
+    assert result.risk_account_currency == Decimal("9.394000")
 
-def test_conversion_uses_conservative_bid_and_account_currency_commission():
+def test_conversion_uses_adverse_ask_and_account_currency_commission():
     conversion = ConversionRate("JPY", "USD", Decimal("0.00669"),
                                 Decimal("0.00671"), NOW, "fx-feed")
     result = ForexRiskCalculator().calculate(
@@ -151,10 +151,10 @@ def test_conversion_uses_conservative_bid_and_account_currency_commission():
         stop_loss="159.90", lots="0.10", conversion=conversion,
         commission_per_lot_round_turn_account="7", now=NOW,
     )
-    assert result.conversion_rate == Decimal("0.00669")
+    assert result.conversion_rate == Decimal("0.00671")
     assert result.price_risk_quote == Decimal("1200.00")
     assert result.commission_account_currency == Decimal("0.70")
-    assert result.risk_account_currency == Decimal("8.728000")
+    assert result.risk_account_currency == Decimal("8.752000")
 
 def test_invalid_conversion_spread_rejected():
     conversion = ConversionRate("JPY", "USD", Decimal("0.00671"),
