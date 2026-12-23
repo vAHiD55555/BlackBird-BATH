@@ -53,7 +53,7 @@ def test_hash_chain_detects_tampering_if_triggers_are_removed(tmp_path):
     event_id = ledger.append("original", {"value": 1})
     with sqlite3.connect(path) as con:
         con.execute("DROP TRIGGER events_block_update")
-        con.execute("UPDATE events SET payload_json='{"value":2}' WHERE event_id=?", (event_id,))
+        con.execute("UPDATE events SET payload_json=? WHERE event_id=?", ('{"value":2}', event_id))
     assert not ledger.verify_integrity()
 
 
@@ -76,3 +76,17 @@ def test_legacy_ledger_schema_is_migrated(tmp_path):
     ledger = EventLedger(path)
     assert ledger.verify_integrity()
     assert ledger.read_all()[0]["event_id"] == "old-event"
+
+def test_append_is_blocked_after_tampering(tmp_path):
+    path = str(tmp_path / "blocked.sqlite3")
+    ledger = EventLedger(path)
+    event_id = ledger.append("original", {"value": 1})
+    with sqlite3.connect(path) as con:
+        con.execute("DROP TRIGGER events_block_update")
+        con.execute("UPDATE events SET payload_json=? WHERE event_id=?",
+                    ('{"value":2}', event_id))
+    try:
+        ledger.append("next", {"value": 3})
+        assert False, "append must fail after chain corruption"
+    except RuntimeError as exc:
+        assert "integrity failure" in str(exc)
