@@ -14,6 +14,8 @@ from .authority import (
 )
 from .config import load_dotenv
 from .models import Side, TradeProposal
+from .governance import AgentState, SupervisorGovernance
+from .ledger import EventLedger
 
 
 MAX_REQUEST_BYTES = 16 * 1024
@@ -46,7 +48,8 @@ class SupervisorReviewPolicy:
                  allowed_symbols: set[str] | None = None,
                  max_proposal_age_seconds: int = 5,
                  risk_scale: str = "0.5",
-                 reviewer_id: str = "supervisor-local"):
+                 reviewer_id: str = "supervisor-local",
+                 governance: SupervisorGovernance | None = None):
         from decimal import Decimal, InvalidOperation
 
         self.agent_tokens = dict(agent_tokens)
@@ -74,6 +77,10 @@ class SupervisorReviewPolicy:
         self.max_proposal_age_seconds = max_proposal_age_seconds
         self.risk_scale = str(scale)
         self.reviewer_id = reviewer_id.strip()
+        self.governance = governance
+        if self.governance is not None:
+            for agent_id in self.agent_tokens:
+                self.governance.register_agent(agent_id)
 
     def authenticate(self, agent_id: str, supplied_token: str) -> bool:
         expected = self.agent_tokens.get(agent_id)
@@ -90,13 +97,24 @@ class SupervisorReviewPolicy:
         proposal.validate()
         if proposal.symbol.upper() not in self.allowed_symbols:
             raise SupervisorApprovalError("symbol is not in supervisor allowlist")
+        scale = self.risk_scale
+        if self.governance is not None:
+            state = self.governance.state(proposal.agent_id)
+            if state in {AgentState.QUARANTINED, AgentState.DISABLED}:
+                raise SupervisorApprovalError(f"agent is {state.value.lower()}")
+            if state == AgentState.PROBATION:
+                from decimal import Decimal
+                scale = str(min(Decimal(scale), Decimal("0.1")))
+            elif state == AgentState.LIMITED:
+                from decimal import Decimal
+                scale = str(min(Decimal(scale), Decimal("0.25")))
         age = (current - proposal.created_at).total_seconds()
         if age < -2 or age > self.max_proposal_age_seconds:
             raise SupervisorApprovalError("proposal is future-dated or stale")
         return self.risk_scale
 
 
-def policy_from_env() -> SupervisorReviewPolicy:
+def policy_from_env(governance: SupervisorGovernance | None = None) -> SupervisorReviewPolicy:
     load_dotenv(".env.supervisor")
     try:
         agent_tokens = json.loads(os.getenv("BATH_SUPERVISOR_AGENT_TOKENS", "{}"))
@@ -212,7 +230,10 @@ def make_server(authority: SupervisorAuthority, host: str = "127.0.0.1",
 def serve(host: str | None = None, port: int | None = None) -> None:
     load_dotenv(".env.supervisor")
     authority = SupervisorAuthority.from_env()
-    policy = policy_from_env()
+    governance = SupervisorGovernance(
+        EventLedger(os.getenv("BATH_SUPERVISOR_DB_PATH", "data/supervisor.sqlite3"))
+    )
+    policy = policy_from_env(governance)
     bind_host = host or os.getenv("BATH_SUPERVISOR_HOST", "127.0.0.1")
     bind_port = port or int(os.getenv("BATH_SUPERVISOR_PORT", "8765"))
     server = make_server(authority, bind_host, bind_port, policy)
