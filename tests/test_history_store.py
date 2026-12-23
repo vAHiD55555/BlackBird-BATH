@@ -120,3 +120,53 @@ def test_candle_store_detects_metadata_tampering(tmp_path):
     with pytest.raises(RuntimeError, match="metadata mismatch"):
         store.load_series(info.dataset_id)
     assert not store.verify_integrity()
+
+
+def test_candle_store_reads_legacy_dataset_schema_after_provenance_migration(tmp_path):
+    path = tmp_path / "legacy.sqlite3"
+    original = series()
+    digest = CandleStore.legacy_content_hash(original)
+    with sqlite3.connect(path) as connection:
+        connection.executescript("""
+            CREATE TABLE datasets (
+                dataset_id TEXT PRIMARY KEY, symbol TEXT NOT NULL,
+                timeframe TEXT NOT NULL, source TEXT NOT NULL,
+                price_type TEXT NOT NULL, bar_count INTEGER NOT NULL,
+                gap_count INTEGER NOT NULL, first_open_time TEXT NOT NULL,
+                last_close_time TEXT NOT NULL, imported_at TEXT NOT NULL,
+                content_sha256 TEXT NOT NULL UNIQUE
+            );
+            CREATE TABLE candles (
+                dataset_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
+                open_time TEXT NOT NULL, open TEXT NOT NULL, high TEXT NOT NULL,
+                low TEXT NOT NULL, close TEXT NOT NULL, volume TEXT,
+                spread_pips TEXT, PRIMARY KEY(dataset_id, ordinal)
+            );
+        """)
+        connection.execute(
+            "INSERT INTO datasets VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                digest, original.symbol, original.timeframe, original.source,
+                original.price_type, len(original.candles), original.gap_count,
+                original.candles[0].open_time.isoformat(),
+                original.candles[-1].close_time.isoformat(),
+                START.isoformat(), digest,
+            ),
+        )
+        for index, candle in enumerate(original.candles):
+            connection.execute(
+                "INSERT INTO candles VALUES (?,?,?,?,?,?,?,?,?)",
+                (
+                    digest, index, candle.open_time.isoformat(),
+                    str(candle.open), str(candle.high), str(candle.low),
+                    str(candle.close),
+                    str(candle.volume) if candle.volume is not None else None,
+                    str(candle.spread_pips) if candle.spread_pips is not None else None,
+                ),
+            )
+    store = CandleStore(path)
+    restored = store.load_series(digest)
+    assert restored.symbol == original.symbol
+    assert restored.candles[0].source == original.source
+    assert restored.candles[0].spread_pip_size is None
+    assert store.verify_integrity()
