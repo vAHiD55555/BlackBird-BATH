@@ -314,7 +314,8 @@ class SupervisorApprovalClient:
 
 
     def report_outcome(self, agent_id: str, *, success: bool,
-                       critical: bool = False, reason: str = "") -> str:
+                       critical: bool = False, reason: str = "",
+                       report_id: str | None = None) -> str:
         """Report a broker-observed execution/policy outcome to governance."""
         from urllib.error import HTTPError, URLError
         from urllib.request import Request, urlopen
@@ -325,7 +326,11 @@ class SupervisorApprovalClient:
             raise SupervisorApprovalError("agent_id is required")
         if not isinstance(success, bool) or not isinstance(critical, bool):
             raise SupervisorApprovalError("outcome flags must be booleans")
+        stable_report_id = report_id or secrets.token_urlsafe(18)
+        if not isinstance(stable_report_id, str) or not stable_report_id.strip():
+            raise SupervisorApprovalError("report_id must be non-empty text")
         payload = {
+            "report_id": stable_report_id,
             "agent_id": agent_id.strip(),
             "success": success,
             "critical": critical,
