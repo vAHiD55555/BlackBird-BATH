@@ -517,3 +517,29 @@ def test_concurrent_entries_cannot_exceed_aggregate_open_risk(tmp_path):
     assert len(opened) <= 4
     assert len(instance.positions) == len(opened)
     assert instance.open_risk_amount <= Decimal("10000") * Decimal("0.01")
+
+
+def test_supervisor_verifier_outage_does_not_report_agent_misconduct(tmp_path):
+    from bath.authority import SupervisorApprovalClient
+
+    signer = SupervisorAuthority(SECRET)
+    item = proposal("supervisor-outage")
+    approval = signer.issue(item, reviewer_id="supervisor-b", now=NOW)
+    unavailable = SupervisorApprovalClient(
+        "http://127.0.0.1:1", timeout_seconds=0.1
+    )
+    instance = broker(tmp_path, authority=unavailable)
+    with pytest.raises(PaperExecutionRejected, match="supervisor unavailable"):
+        instance.open_position(
+            proposal=item, instrument=instrument(), approval=approval, now=NOW
+        )
+    events = instance.ledger.read_all()
+    assert any(
+        event["event_type"] == "paper.proposal_rejected"
+        and event["payload"]["reason"] == "supervisor_unavailable"
+        for event in events
+    )
+    assert not any(
+        event["event_type"] == "paper.supervisor_outcome_pending"
+        for event in events
+    )
