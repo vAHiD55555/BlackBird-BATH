@@ -3,7 +3,7 @@ import math
 
 from .config import Settings
 from .forex import AccountSpec, ConversionRate, ForexRiskCalculator, InstrumentSpec
-from .models import MarketSnapshot, TradeProposal
+from .models import MarketSnapshot, TradeProposal\nfrom .marketdata import DataQualityGate, MarketDataError, MarketMidSnapshot
 
 
 @dataclass(frozen=True)
@@ -99,6 +99,14 @@ class PolicyEngine:
             return PolicyDecision(False, limit_error)
         if not (snapshot.bid <= proposal.entry <= snapshot.ask):
             return PolicyDecision(False, "entry_outside_current_quote")
+        if secondary_mid is None:
+            return PolicyDecision(False, "independent_data_source_missing")
+        try:
+            DataQualityGate().compare(
+                snapshot, secondary_mid, pip_size=instrument.pip_size
+            )
+        except (MarketDataError, ValueError, TypeError) as exc:
+            return PolicyDecision(False, f"market_data_quality_rejected:{exc}")
 
         try:
             risk = ForexRiskCalculator().calculate(
