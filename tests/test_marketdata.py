@@ -99,3 +99,12 @@ def test_invalid_response_json_rejected():
     provider = BiQuoteProvider(opener=lambda request, timeout: BytesIO(b"not-json"))
     with pytest.raises(MarketDataError, match="invalid JSON"):
         provider.get_snapshot("EURUSD", now=NOW)
+
+@pytest.mark.parametrize("changes", [
+    {"bid": True},
+    {"ask": False},
+    {"quoteAgeSeconds": True},
+])
+def test_boolean_market_fields_rejected(changes):
+    with pytest.raises(MarketDataError):
+        provider_for(payload(**changes)).get_snapshot("EURUSD", now=NOW)
