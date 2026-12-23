@@ -9,7 +9,7 @@ from .authority import SupervisorAuthority, SupervisorApprovalClient
 from .supervisor import serve as serve_supervisor
 from .ledger import EventLedger
 from .broker import sync_pending_supervisor_outcomes
-from .history import CsvCandleProvider
+from .history import CsvCandleProvider, DukascopyTickCsvProvider
 from .research import BacktestConfig, BacktestEngine, SmaCrossStrategy
 from .marketdata import (
     BiQuoteProvider, DataQualityGate, MarketDataError, TwelveDataMidProvider,
@@ -98,6 +98,8 @@ def main():
     parser.add_argument("symbol", nargs="?")
     parser.add_argument("pip_size", nargs="?")
     parser.add_argument("--csv", dest="csv_path")
+    parser.add_argument("--ticks", dest="tick_csv_path")
+    parser.add_argument("--pip-size", default="0.0001")
     parser.add_argument("--timeframe", default="H1")
     parser.add_argument("--price-type", choices=["unknown", "mid", "bid", "ask"], default="unknown")
     parser.add_argument("--fast", type=int, default=5)
@@ -129,21 +131,29 @@ def main():
         print(json.dumps(result, indent=2))
         return
     if args.command == "backtest":
-        if not args.symbol or not args.csv_path:
-            parser.error("backtest requires SYMBOL and --csv PATH")
+        if not args.symbol or bool(args.csv_path) == bool(args.tick_csv_path):
+            parser.error("backtest requires SYMBOL and exactly one of --csv PATH or --ticks PATH")
         try:
-            series = CsvCandleProvider().load(
-                args.csv_path, symbol=args.symbol, timeframe=args.timeframe,
-                price_type=args.price_type,
-            )
+            if args.tick_csv_path:
+                series = DukascopyTickCsvProvider().load_candles(
+                    args.tick_csv_path, symbol=args.symbol,
+                    timeframe=args.timeframe, pip_size=args.pip_size,
+                )
+            else:
+                series = CsvCandleProvider().load(
+                    args.csv_path, symbol=args.symbol, timeframe=args.timeframe,
+                    price_type=args.price_type,
+                )
             strategy = SmaCrossStrategy(
                 fast_period=args.fast,
                 slow_period=args.slow,
                 stop_distance_pips=args.stop_pips,
+                pip_size=args.pip_size,
             )
             config = BacktestConfig(
                 initial_equity=Decimal(args.initial_equity),
                 risk_per_trade=Decimal(args.risk_per_trade),
+                pip_size=Decimal(args.pip_size),
                 spread_pips=Decimal(args.spread_pips),
                 slippage_pips_per_side=Decimal(args.slippage_pips_per_side),
                 commission_per_lot_round_turn=Decimal(args.commission_per_lot),
@@ -163,6 +173,7 @@ def main():
             "symbol": series.symbol,
             "timeframe": series.timeframe,
             "price_type": series.price_type,
+            "source": series.source,
             "bar_count": len(series.candles),
             "gap_count": series.gap_count,
             "trade_count": len(result.trades),
