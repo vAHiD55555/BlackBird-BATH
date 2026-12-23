@@ -2,6 +2,7 @@ import argparse
 import json
 import sqlite3
 from pathlib import Path
+from decimal import Decimal
 
 from .config import Settings, load_dotenv
 from .authority import SupervisorAuthority, SupervisorApprovalClient
@@ -9,6 +10,7 @@ from .supervisor import serve as serve_supervisor
 from .ledger import EventLedger
 from .broker import sync_pending_supervisor_outcomes
 from .history import CsvCandleProvider
+from .research import BacktestConfig, BacktestEngine, SmaCrossStrategy
 from .marketdata import (
     BiQuoteProvider, DataQualityGate, MarketDataError, TwelveDataMidProvider,
 )
@@ -91,12 +93,20 @@ def supervisor_sync(settings: Settings) -> dict:
 def main():
     parser = argparse.ArgumentParser(prog="bath")
     parser.add_argument(
-        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "generate-agent-token", "generate-broker-token", "supervisor-serve", "supervisor-sync", "history-check"]
+        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "generate-agent-token", "generate-broker-token", "supervisor-serve", "supervisor-sync", "history-check", "backtest"]
     )
     parser.add_argument("symbol", nargs="?")
     parser.add_argument("pip_size", nargs="?")
     parser.add_argument("--csv", dest="csv_path")
     parser.add_argument("--timeframe", default="H1")
+    parser.add_argument("--fast", type=int, default=5)
+    parser.add_argument("--slow", type=int, default=20)
+    parser.add_argument("--stop-pips", default="20")
+    parser.add_argument("--initial-equity", default="10000")
+    parser.add_argument("--risk-per-trade", default="0.0025")
+    parser.add_argument("--spread-pips", default="1.2")
+    parser.add_argument("--slippage-pips-per-side", default="0.5")
+    parser.add_argument("--commission-per-lot", default="7")
     args = parser.parse_args()
     if args.command in {"generate-supervisor-key", "generate-agent-token", "generate-broker-token"}:
         print(SupervisorAuthority.generate_secret())
@@ -116,6 +126,57 @@ def main():
             print(json.dumps({"status": "error", "reason": str(exc)}, indent=2))
             raise SystemExit(2)
         print(json.dumps(result, indent=2))
+        return
+    if args.command == "backtest":
+        if not args.symbol or not args.csv_path:
+            parser.error("backtest requires SYMBOL and --csv PATH")
+        try:
+            series = CsvCandleProvider().load(
+                args.csv_path, symbol=args.symbol, timeframe=args.timeframe
+            )
+            strategy = SmaCrossStrategy(
+                fast_period=args.fast,
+                slow_period=args.slow,
+                stop_distance_pips=args.stop_pips,
+            )
+            config = BacktestConfig(
+                initial_equity=Decimal(args.initial_equity),
+                risk_per_trade=Decimal(args.risk_per_trade),
+                spread_pips=Decimal(args.spread_pips),
+                slippage_pips_per_side=Decimal(args.slippage_pips_per_side),
+                commission_per_lot_round_turn=Decimal(args.commission_per_lot),
+            )
+            result = BacktestEngine(config).run(series, strategy)
+        except (OSError, ValueError) as exc:
+            print(json.dumps({
+                "status": "invalid_backtest_input",
+                "reason": str(exc),
+                "research_only": True,
+                "live_execution": False,
+            }, indent=2))
+            raise SystemExit(2)
+        print(json.dumps({
+            "status": "ok",
+            "strategy": result.strategy,
+            "symbol": series.symbol,
+            "timeframe": series.timeframe,
+            "bar_count": len(series.candles),
+            "gap_count": series.gap_count,
+            "trade_count": len(result.trades),
+            "initial_equity": str(result.initial_equity),
+            "ending_equity": str(result.ending_equity),
+            "gross_pnl": str(result.gross_pnl),
+            "spread_cost": str(result.spread_cost),
+            "slippage_cost": str(result.slippage_cost),
+            "commission": str(result.commission),
+            "net_pnl": str(result.net_pnl),
+            "total_return_fraction": str(result.total_return_fraction),
+            "max_drawdown_fraction": str(result.max_drawdown_fraction),
+            "win_rate": str(result.win_rate),
+            "profit_factor": str(result.profit_factor) if result.profit_factor is not None else None,
+            "research_only": True,
+            "live_execution": False,
+        }, indent=2))
         return
     if args.command == "history-check":
         if not args.symbol or not args.csv_path:
