@@ -71,7 +71,7 @@ class PolicyEngine:
                        daily_loss: float = 0.0, drawdown: float = 0.0,
                        conversion: ConversionRate | None = None,
                        slippage_pips_per_side: str = "0",
-                       commission_per_lot_round_turn: str = "0",
+                       commission_per_lot_round_turn_account: str = "0",
                        supervisor_available: bool = True) -> PolicyDecision:
         """Evaluate Forex risk using explicit contract and account metadata.
 
@@ -106,7 +106,7 @@ class PolicyEngine:
                 side=proposal.side, stop_loss=proposal.stop_loss,
                 lots=proposal.quantity, conversion=conversion,
                 slippage_pips_per_side=slippage_pips_per_side,
-                commission_per_lot_round_turn=commission_per_lot_round_turn,
+                commission_per_lot_round_turn_account=commission_per_lot_round_turn_account,
             )
         except (ValueError, TypeError) as exc:
             return PolicyDecision(False, f"forex_risk_invalid:{exc}")
