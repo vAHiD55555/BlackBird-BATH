@@ -19,13 +19,15 @@ python -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env
-cp .env.supervisor.example .env.supervisor
+umask 077 && cp .env.supervisor.example .env.supervisor
 bath generate-supervisor-key  # store only in .env.supervisor
 bath generate-agent-token     # copy into .env and BATH_SUPERVISOR_AGENT_TOKENS in .env.supervisor
 bath generate-broker-token    # same value in .env and .env.supervisor
 pytest -q
 
 # Start this in a separate terminal/process (supervisor-only environment):
+# In the separate supervisor terminal, cd to this repository and activate its environment first:
+. .venv/bin/activate
 bath supervisor-serve
 
 # Run from the broker environment to reconcile any reports queued during an outage:
