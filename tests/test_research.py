@@ -14,10 +14,11 @@ from bath.research import (
 START = datetime(2026, 12, 23, 9, 0, tzinfo=timezone.utc)
 
 
-def bar(minute, opened, high, low, closed):
+def bar(minute, opened, high, low, closed, spread_pips=None):
     return Candle(
         "EURUSD", "M1", START + timedelta(minutes=minute),
         Decimal(opened), Decimal(high), Decimal(low), Decimal(closed),
+        spread_pips=Decimal(str(spread_pips)) if spread_pips is not None else None,
     )
 
 
@@ -174,3 +175,17 @@ def test_backtest_rejects_bid_or_unknown_price_series():
     bid_series = CandleSeries("EURUSD", "M1", bars, "dukascopy:bid", price_type="bid")
     with pytest.raises(ValueError, match="mid-price"):
         BacktestEngine().run(bid_series, OneShotStrategy())
+
+
+def test_backtest_uses_observed_per_bar_spread_when_available():
+    series = sample_series(
+        bar(0, "1.1000", "1.1010", "1.0995", "1.1000", "1"),
+        bar(1, "1.1001", "1.1005", "1.0995", "1.1002", "2"),
+        bar(2, "1.1010", "1.1012", "1.0988", "1.0990", "4"),
+    )
+    trade = BacktestEngine().run(series, OneShotStrategy()).trades[0]
+    assert trade.lots == Decimal("0.17")
+    assert trade.entry_fill == Decimal("1.10025")
+    assert trade.exit_fill == Decimal("1.09875")
+    assert trade.spread_cost == Decimal("5.100000")
+    assert trade.net_pnl == Decimal("-26.690000")
