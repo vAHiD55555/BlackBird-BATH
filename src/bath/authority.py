@@ -55,7 +55,7 @@ class SupervisorAuthority:
 
     @classmethod
     def from_env(cls):
-        load_dotenv()
+        load_dotenv(".env.supervisor")
         secret = os.getenv("BATH_SUPERVISOR_HMAC_KEY", "")
         if len(secret.encode("utf-8")) < 32:
             raise SupervisorApprovalError(
