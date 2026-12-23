@@ -6,6 +6,13 @@
 - The supervisor service binds to loopback only; non-loopback client URLs require HTTPS.
 - The supervisor service loads its signing key from `.env.supervisor`, separate from the broker's `.env`.
 - Each trader agent has a distinct bearer token. The supervisor checks the token against the proposal's agent ID using constant-time comparison.
+- Broker-observed policy rejections and completed executions are reported through a separate broker credential; completed execution is not interpreted as profitable performance.
+- Authenticated supervisor review rejections update the agent reliability state.
+- The persistent governance ledger reconstructs agent state and outcome history after restart.
+- First qualifying failure moves ACTIVE to PROBATION; two consecutive failures or three failures in ten decisions quarantine; critical violations quarantine immediately.
+- Probation requires ten consecutive successful outcomes to return to ACTIVE; a failure resets the probation success counter.
+- Quarantined agents require reviewer identity and evidence to enter PROBATION again.
+- PROBATION and LIMITED agents receive smaller approval risk scales; QUARANTINED and DISABLED agents are blocked.
 - The first deterministic review policy checks:
   - authenticated agent identity;
   - explicit symbol allowlist;
@@ -28,7 +35,7 @@
 - Supervisor reconciliation against account state, open risk and drawdown.
 - A policy for reducing risk based on agent reliability and strategy evidence.
 - Model-assisted review with bounded, auditable outputs.
-- Broker-to-supervisor reporting of completed trades and failures.
+- Model-assisted review with bounded, auditable outputs.
 - External multi-host supervisor deployment and TLS termination.
 
 ## Verification
