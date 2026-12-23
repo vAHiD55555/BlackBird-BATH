@@ -168,3 +168,11 @@ def test_data_quality_gate_rejects_stale_primary():
     secondary = MarketMidSnapshot("EURUSD", Decimal("1.1000"), old, "twelvedata:mid_1min")
     with pytest.raises(MarketDataError, match="primary market data is stale"):
         DataQualityGate().compare(primary, secondary, pip_size="0.0001", now=NOW)
+
+def test_twelve_data_provider_from_env_requires_key(monkeypatch):
+    monkeypatch.delenv("BATH_TWELVE_DATA_API_KEY", raising=False)
+    with pytest.raises(MarketDataError, match="not configured"):
+        TwelveDataMidProvider.from_env()
+    monkeypatch.setenv("BATH_TWELVE_DATA_API_KEY", "local-test-key")
+    provider = TwelveDataMidProvider.from_env()
+    assert provider._api_key == "local-test-key"
