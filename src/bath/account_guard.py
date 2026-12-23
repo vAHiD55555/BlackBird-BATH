@@ -130,7 +130,9 @@ class PaperAccountRiskGuard:
                     if initialized.get("day_key") == day_key else balance
                 )
             else:
-                high_watermark = Decimal(latest_mark.get("high_watermark", balance))
+                high_watermark = max(
+                    Decimal(latest_mark.get("high_watermark", balance)), balance
+                )
                 day_start = (
                     Decimal(latest_mark.get("day_start_equity", balance))
                     if latest_mark.get("day_key") == day_key else balance
