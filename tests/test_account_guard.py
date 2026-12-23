@@ -97,7 +97,6 @@ def test_supervisor_account_guard_rejects_incomplete_position_mark(tmp_path):
 
 
 def test_supervisor_account_guard_blocks_latched_circuit_breaker(tmp_path):
-    current = datetime.now(timezone.utc)
     ledger = initialized_ledger(tmp_path)
     ledger.append("paper.trading_halted", {"reason": "max_drawdown"})
     with pytest.raises(SupervisorApprovalError, match="circuit breaker"):
@@ -153,6 +152,7 @@ def test_global_account_state_block_does_not_penalize_agent(tmp_path):
     from bath.governance import AgentState, SupervisorGovernance
     from bath.supervisor import SupervisorReviewPolicy, make_server
 
+    current = datetime.now(timezone.utc)
     ledger = initialized_ledger(tmp_path)
     ledger.append("paper.trading_halted", {"reason": "max_drawdown"})
     governance = SupervisorGovernance(
