@@ -1,10 +1,10 @@
 # Phase 1A — Forex contract-aware risk foundation
 
 ## Implemented
-- Explicit instrument metadata: base/quote currencies, contract size, pip/tick size, minimum lot and lot step.
+- Explicit instrument metadata: base/quote currencies, contract size, pip/tick size, minimum lot and lot step; no assumed pair defaults.
 - Explicit account currency.
 - Side-specific market entry: BUY uses ask; SELL uses bid.
-- Directional stop validation against the opposite side of the current quote.
+- Directional stop validation against the opposite side of the current quote.\n- Bid, ask and stop prices must align to the instrument tick size.
 - Decimal arithmetic for position sizing and risk amounts.
 - Quote-currency to account-currency conversion, direct or inverse, only when explicitly supplied.
 - Freshness checks for both market quotes and conversion rates.
@@ -12,7 +12,7 @@
 - Tests for BUY/SELL, conversion, missing conversion, stale data, invalid lot increments and non-finite costs.
 
 ## Safety and scope
-This is a risk-calculation primitive, not a broker or a complete order approval path. It does not estimate margin, financing/swap, gaps, partial fills, liquidity impact, or broker-specific stop execution rules. A production-quality paper broker must model those separately. The calculator must be wired into a deterministic policy gate before any simulated order can be accepted.
+This is a risk-calculation primitive, not a broker or a complete order approval path. It does not estimate margin, financing/swap, gaps, partial fills, liquidity impact, or broker-specific stop execution rules. A production-quality paper broker must model those separately. The calculator is now wired into the deterministic policy gate. The legacy generic policy method fails closed unless contract/account metadata is supplied through the Forex-specific method.
 
 No live trading integration is permitted. No credentials or provider-specific assumptions are included.
 
