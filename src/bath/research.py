@@ -1,6 +1,7 @@
 """Deterministic, no-lookahead Forex backtesting with explicit execution costs."""
 from dataclasses import dataclass
-from datetime import datetime\nfrom decimal import Decimal, InvalidOperation, ROUND_DOWN
+from datetime import datetime
+from decimal import Decimal, InvalidOperation, ROUND_DOWN
 from typing import Protocol, Sequence
 
 from .history import Candle, CandleSeries
