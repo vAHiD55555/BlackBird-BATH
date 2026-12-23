@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -5,8 +6,28 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+GENESIS_HASH = "0" * 64
+
+
+def _event_hash(sequence: int, event_id: str, occurred_at: str,
+                event_type: str, payload_json: str, prev_hash: str) -> str:
+    canonical = json.dumps(
+        {
+            "sequence": sequence,
+            "event_id": event_id,
+            "occurred_at": occurred_at,
+            "event_type": event_type,
+            "payload_json": payload_json,
+            "prev_hash": prev_hash,
+        },
+        sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 class EventLedger:
-    """SQLite event ledger. Public API only appends; no update/delete methods."""
+    """SQLite append-only event ledger with a tamper-evident SHA-256 chain."""
+
     def __init__(self, db_path: str):
         self.db_path = db_path
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -17,36 +38,107 @@ class EventLedger:
                     event_id TEXT NOT NULL UNIQUE,
                     occurred_at TEXT NOT NULL,
                     event_type TEXT NOT NULL,
-                    payload_json TEXT NOT NULL
+                    payload_json TEXT NOT NULL,
+                    prev_hash TEXT NOT NULL,
+                    event_hash TEXT NOT NULL
                 )
+            """)
+            columns = {row[1] for row in con.execute("PRAGMA table_info(events)")}
+            migrated = False
+            if "prev_hash" not in columns:
+                con.execute("ALTER TABLE events ADD COLUMN prev_hash TEXT NOT NULL DEFAULT ''")
+                migrated = True
+            if "event_hash" not in columns:
+                con.execute("ALTER TABLE events ADD COLUMN event_hash TEXT NOT NULL DEFAULT ''")
+                migrated = True
+            if migrated:
+                previous = GENESIS_HASH
+                rows = con.execute(
+                    "SELECT sequence,event_id,occurred_at,event_type,payload_json "
+                    "FROM events ORDER BY sequence"
+                ).fetchall()
+                for row in rows:
+                    seq, event_id, occurred_at, event_type, payload_json = row
+                    digest = _event_hash(seq, event_id, occurred_at, event_type,
+                                         payload_json, previous)
+                    con.execute(
+                        "UPDATE events SET prev_hash=?,event_hash=? WHERE sequence=?",
+                        (previous, digest, seq),
+                    )
+                    previous = digest
+            con.execute("""
+                CREATE TRIGGER IF NOT EXISTS events_block_update
+                BEFORE UPDATE ON events
+                BEGIN SELECT RAISE(ABORT, 'event ledger is immutable'); END
+            """)
+            con.execute("""
+                CREATE TRIGGER IF NOT EXISTS events_block_delete
+                BEFORE DELETE ON events
+                BEGIN SELECT RAISE(ABORT, 'event ledger is immutable'); END
             """)
 
     def _connect(self):
-        con = sqlite3.connect(self.db_path)
+        con = sqlite3.connect(self.db_path, timeout=30)
         con.execute("PRAGMA journal_mode=WAL")
         con.execute("PRAGMA synchronous=FULL")
+        con.execute("PRAGMA foreign_keys=ON")
         return con
 
     def append(self, event_type: str, payload: dict[str, Any]) -> str:
-        if not event_type.strip():
+        if not isinstance(event_type, str) or not event_type.strip():
             raise ValueError("event_type is required")
+        if not isinstance(payload, dict):
+            raise ValueError("payload must be a dictionary")
+        body = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        )
         event_id = str(uuid4())
-        body = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
         now = datetime.now(timezone.utc).isoformat()
         with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            last = con.execute(
+                "SELECT sequence,event_hash FROM events ORDER BY sequence DESC LIMIT 1"
+            ).fetchone()
+            sequence = (last[0] + 1) if last else 1
+            previous = last[1] if last else GENESIS_HASH
+            digest = _event_hash(sequence, event_id, now, event_type, body, previous)
             con.execute(
-                "INSERT INTO events(event_id, occurred_at, event_type, payload_json) VALUES(?,?,?,?)",
-                (event_id, now, event_type, body),
+                "INSERT INTO events(sequence,event_id,occurred_at,event_type,payload_json,prev_hash,event_hash) "
+                "VALUES(?,?,?,?,?,?,?)",
+                (sequence, event_id, now, event_type, body, previous, digest),
             )
         return event_id
 
     def read_all(self) -> list[dict[str, Any]]:
         with self._connect() as con:
             rows = con.execute(
-                "SELECT sequence,event_id,occurred_at,event_type,payload_json FROM events ORDER BY sequence"
+                "SELECT sequence,event_id,occurred_at,event_type,payload_json,prev_hash,event_hash "
+                "FROM events ORDER BY sequence"
             ).fetchall()
         return [
-            {"sequence": r[0], "event_id": r[1], "occurred_at": r[2],
-             "event_type": r[3], "payload": json.loads(r[4])}
-            for r in rows
+            {
+                "sequence": row[0], "event_id": row[1], "occurred_at": row[2],
+                "event_type": row[3], "payload": json.loads(row[4]),
+                "prev_hash": row[5], "event_hash": row[6],
+            }
+            for row in rows
         ]
+
+    def verify_integrity(self) -> bool:
+        previous = GENESIS_HASH
+        for event in self.read_all():
+            if event["prev_hash"] != previous:
+                return False
+            body = json.dumps(
+                event["payload"], sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            )
+            expected = _event_hash(
+                event["sequence"], event["event_id"], event["occurred_at"],
+                event["event_type"], body, previous,
+            )
+            if event["event_hash"] != expected:
+                return False
+            previous = expected
+        return True
