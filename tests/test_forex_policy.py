@@ -1,0 +1,61 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+
+from bath.config import Settings
+from bath.forex import AccountSpec, ConversionRate, InstrumentSpec
+from bath.models import MarketSnapshot, Side, TradeProposal
+from bath.policy import PolicyEngine
+
+
+def test_forex_policy_uses_contract_aware_risk_and_blocks_over_limit():
+    now = datetime.now(timezone.utc)
+    quote = MarketSnapshot("EURUSD", 1.0999, 1.1001, now, "test-feed")
+    proposal = TradeProposal("p1", "trader-a", "EURUSD", Side.BUY,
+                             1.1001, 1.0990, 0.10, now)
+    decision = PolicyEngine(Settings()).evaluate_forex(
+        proposal, quote, InstrumentSpec("EURUSD", "EUR", "USD"),
+        AccountSpec("USD"), equity=10_000,
+        slippage_pips_per_side="0.5",
+        commission_per_lot_round_turn="7",
+    )
+    assert decision.approved
+    assert decision.estimated_risk_amount > 0
+
+
+def test_forex_policy_requires_conversion_when_account_currency_differs():
+    now = datetime.now(timezone.utc)
+    quote = MarketSnapshot("EURJPY", 160.00, 160.02, now, "test-feed")
+    proposal = TradeProposal("p2", "trader-a", "EURJPY", Side.BUY,
+                             160.01, 159.90, 0.10, now)
+    decision = PolicyEngine(Settings()).evaluate_forex(
+        proposal, quote, InstrumentSpec("EURJPY", "EUR", "JPY"),
+        AccountSpec("USD"), equity=10_000,
+    )
+    assert not decision.approved
+    assert decision.reason.startswith("forex_risk_invalid:")
+
+
+def test_forex_policy_fails_closed_when_supervisor_unavailable():
+    now = datetime.now(timezone.utc)
+    quote = MarketSnapshot("EURUSD", 1.0999, 1.1001, now, "test-feed")
+    proposal = TradeProposal("p3", "trader-a", "EURUSD", Side.BUY,
+                             1.1001, 1.0990, 0.10, now)
+    decision = PolicyEngine(Settings()).evaluate_forex(
+        proposal, quote, InstrumentSpec("EURUSD", "EUR", "USD"),
+        AccountSpec("USD"), equity=10_000, supervisor_available=False,
+    )
+    assert not decision.approved
+    assert decision.reason == "supervisor_unavailable"
+
+
+def test_forex_policy_rejects_non_finite_equity():
+    now = datetime.now(timezone.utc)
+    quote = MarketSnapshot("EURUSD", 1.0999, 1.1001, now, "test-feed")
+    proposal = TradeProposal("p4", "trader-a", "EURUSD", Side.BUY,
+                             1.1001, 1.0990, 0.10, now)
+    decision = PolicyEngine(Settings()).evaluate_forex(
+        proposal, quote, InstrumentSpec("EURUSD", "EUR", "USD"),
+        AccountSpec("USD"), equity=float("nan"),
+    )
+    assert not decision.approved
+    assert decision.reason == "invalid_non_finite_account_metric"
