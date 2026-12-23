@@ -21,6 +21,9 @@ def test_marketdata_check_returns_quote_without_execution(monkeypatch):
 
 def test_marketdata_verify_requires_both_sources_and_returns_divergence(monkeypatch):
     from types import SimpleNamespace
+    snapshot = MarketSnapshot(
+        "EURUSD", 1.0999, 1.1001, datetime.now(timezone.utc), "biquote:feed"
+    )
     class FakePrimary:
         def get_snapshot(self, symbol):
             assert symbol == "EURUSD"
