@@ -9,7 +9,7 @@
 - Dataset price type is explicit: unknown, mid, bid or ask. The generic importer never guesses.
 - Future-dated bars are rejected.
 - Incomplete current bars are excluded; only fully closed candles enter the series.
-- Duplicate timestamps and invalid OHLC/volume values are rejected.
+- Duplicate timestamps, overlapping candle intervals and invalid OHLC/volume values are rejected.
 - Candle gaps are reported, not silently filled. Weekend/session gaps are not automatically treated as corruption.
 - Strategy visibility is time-bounded: only candles whose close time is at or before the decision time are returned.
 
@@ -21,12 +21,12 @@
 
 ## Not implemented yet
 - Verified historical source adapters and data provenance checks.
-- Tick-to-bar spread reconstruction is available; separate bid-only/ask-only candle files are tagged and are not accepted as mid data.
+- Dukascopy tick-derived mid bars retain observed spread and the exact pip-size unit used; separate bid-only/ask-only candle files are tagged and are not accepted as mid data.
 - Tick-to-bar OHLC execution remains approximate; full tick-level event execution and exact bid/ask stop triggering are not implemented.
 - Forex session calendar and explicit DST/holiday handling.
-- Immutable content-addressed SQLite store for normalized candles; identical imports are idempotent and changed content creates a new dataset version.
-- Incremental provider refresh/reconciliation and source-file provenance hashing remain outstanding.
-- Strategy protocol, event-driven backtester, walk-forward validation and out-of-sample evaluation.
+ Per-candle source and observed-spread pip-size provenance are preserved and integrity-checked.
+- Incremental provider refresh/reconciliation, source-file provenance hashing and provider-to-provider historical reconciliation remain outstanding.
+- Nested parameter search, portfolio-level evaluation and untouched final out-of-sample evidence. The current purged walk-forward evaluator runs a fixed strategy configuration across non-overlapping test windows; it is not an optimizer or profitability proof.
 - Data-quality reports with coverage, gaps, duplicate counts and source reconciliation.
 
 ## Candidate free source (not yet runtime-verified)
