@@ -41,7 +41,7 @@ def test_forex_policy_fails_closed_when_supervisor_unavailable():
     proposal = TradeProposal("p3", "trader-a", "EURUSD", Side.BUY,
                              1.1001, 1.0990, 0.10, now)
     decision = PolicyEngine(Settings()).evaluate_forex(
-        proposal, quote, InstrumentSpec("EURUSD", "EUR", "USD"),
+        proposal, quote, InstrumentSpec("EURUSD", "EUR", "USD", Decimal("100000"), Decimal("0.0001"), Decimal("0.00001"), Decimal("0.01"), Decimal("0.01")),
         AccountSpec("USD"), equity=10_000, supervisor_available=False,
     )
     assert not decision.approved
@@ -54,7 +54,7 @@ def test_forex_policy_rejects_non_finite_equity():
     proposal = TradeProposal("p4", "trader-a", "EURUSD", Side.BUY,
                              1.1001, 1.0990, 0.10, now)
     decision = PolicyEngine(Settings()).evaluate_forex(
-        proposal, quote, InstrumentSpec("EURUSD", "EUR", "USD"),
+        proposal, quote, InstrumentSpec("EURUSD", "EUR", "USD", Decimal("100000"), Decimal("0.0001"), Decimal("0.00001"), Decimal("0.01"), Decimal("0.01")),
         AccountSpec("USD"), equity=float("nan"),
     )
     assert not decision.approved
