@@ -283,3 +283,28 @@ def test_walk_forward_cli_reports_purged_fold_results(tmp_path, monkeypatch, cap
     assert result["folds"][0]["test_start"] - result["folds"][0]["train_end"] == 5
     assert result["research_only"] is True
     assert result["live_execution"] is False
+
+
+def test_walk_forward_cli_derives_jpy_pip_size(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    rows = ["timestamp,open,high,low,close,volume"]
+    for index in range(30):
+        opened = now - timedelta(hours=30 - index)
+        rows.append(f"{opened.isoformat()},150.000,150.010,149.990,150.000,100")
+    path = tmp_path / "usdjpy.csv"
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv",
+        ["bath", "walk-forward", "USDJPY", "--csv", str(path),
+         "--timeframe", "H1", "--price-type", "mid",
+         "--train-bars", "10", "--test-bars", "5", "--purge-bars", "5",
+         "--fast", "2", "--slow", "3"],
+    )
+    cli.main()
+    result = json.loads(capsys.readouterr().out)
+    assert result["pip_size"] == "0.01"
+    assert result["fold_count"] == 2
