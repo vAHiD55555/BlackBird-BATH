@@ -263,3 +263,48 @@ def test_supervisor_policy_scales_probation_and_blocks_quarantined_agent(tmp_pat
     )
     with pytest.raises(SupervisorApprovalError, match="quarantined"):
         policy.review(item, now=NOW)
+
+
+def test_broker_outcome_report_updates_persistent_agent_governance(tmp_path):
+    import threading
+    from bath.authority import SupervisorApprovalClient
+    from bath.governance import AgentState, SupervisorGovernance
+    from bath.ledger import EventLedger
+    from bath.supervisor import SupervisorReviewPolicy, make_server
+
+    broker_token = "broker-report-token-at-least-32-bytes-long"
+    governance = SupervisorGovernance(
+        EventLedger(str(tmp_path / "governance.sqlite3"))
+    )
+    policy = SupervisorReviewPolicy(
+        agent_tokens={"trader-a": "agent-token-at-least-32-bytes-long"},
+        governance=governance,
+    )
+    server = make_server(
+        SupervisorAuthority(SECRET), port=0, review_policy=policy,
+        broker_token=broker_token,
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = SupervisorApprovalClient(
+            f"http://127.0.0.1:{server.server_address[1]}",
+            broker_token=broker_token,
+        )
+        assert client.report_outcome(
+            "trader-a", success=False, reason="invalid policy proposal"
+        ) == AgentState.PROBATION.value
+        assert client.report_outcome(
+            "trader-a", success=False, critical=True, reason="critical violation"
+        ) == AgentState.QUARANTINED.value
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_outcome_report_requires_broker_token():
+    from bath.authority import SupervisorApprovalClient
+    client = SupervisorApprovalClient("http://127.0.0.1:8765")
+    with pytest.raises(SupervisorApprovalError, match="token is not configured"):
+        client.report_outcome("trader-a", success=True)
