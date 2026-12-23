@@ -34,7 +34,7 @@ class SupervisorGovernance:
         self._outcomes: dict[str, deque[bool]] = {}
         self._consecutive_failures: dict[str, int] = {}
         self._probation_successes: dict[str, int] = {}
-        self._reported_ids: set[str] = set()
+        self._reported_ids: dict[str, str] = {}
         self._rebuild()
 
     def _rebuild(self) -> None:
@@ -63,7 +63,7 @@ class SupervisorGovernance:
                         self._consecutive_failures[agent_id] = 0
             elif kind == "supervisor.agent_outcome":
                 if data.get("report_id"):
-                    self._reported_ids.add(data["report_id"])
+                    self._reported_ids[data["report_id"]] = agent_id
                 self._apply_outcome(
                     agent_id, bool(data["success"]), bool(data.get("critical", False)),
                     persist=False,
@@ -101,6 +101,8 @@ class SupervisorGovernance:
             if not isinstance(report_id, str) or not report_id.strip():
                 raise ValueError("report_id must be non-empty text")
             if report_id in self._reported_ids:
+                if self._reported_ids[report_id] != agent_id:
+                    raise ValueError("report_id belongs to another agent")
                 return self.state(agent_id)
         self.ledger.append("supervisor.agent_outcome", {
             "agent_id": agent_id,
@@ -110,7 +112,7 @@ class SupervisorGovernance:
             "report_id": report_id,
         })
         if report_id is not None:
-            self._reported_ids.add(report_id)
+            self._reported_ids[report_id] = agent_id
         return self._apply_outcome(agent_id, success, critical, persist=True)
 
     def _apply_outcome(self, agent_id: str, success: bool,
