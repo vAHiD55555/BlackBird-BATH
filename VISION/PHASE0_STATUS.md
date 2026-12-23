@@ -21,3 +21,7 @@
 3. Add deterministic paper broker and execution-cost model.
 4. Add agent authority state machine and event-based audit tests.
 5. Add integration tests and a reproducible demo dataset.
+
+
+## Phase 1A update
+The contract-aware Forex risk primitive and its deterministic policy integration are now implemented on branch gpt-6. See [PHASE1_FOREX_RISK.md](PHASE1_FOREX_RISK.md). This remains a calculation and policy foundation: no market provider or paper execution adapter has been connected. The GitHub Actions test workflow has been added; remote test status must be checked separately and is not assumed to be passing.
