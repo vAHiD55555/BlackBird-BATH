@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 
+import pytest
+
 from bath import cli
 from bath.models import MarketSnapshot
 
