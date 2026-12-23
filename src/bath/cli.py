@@ -149,7 +149,7 @@ def main():
                     price_type=args.price_type,
                 )
             info = CandleStore(args.store_path).import_series(series)
-        except (OSError, ValueError, RuntimeError) as exc:
+        except (OSError, ValueError, RuntimeError, sqlite3.DatabaseError) as exc:
             print(json.dumps({
                 "status": "invalid_dataset",
                 "reason": str(exc),
@@ -207,7 +207,7 @@ def main():
                 commission_per_lot_round_turn=Decimal(args.commission_per_lot),
             )
             result = BacktestEngine(config).run(series, strategy)
-        except (OSError, ValueError, InvalidOperation) as exc:
+        except (OSError, ValueError, InvalidOperation, KeyError, RuntimeError, sqlite3.DatabaseError) as exc:
             print(json.dumps({
                 "status": "invalid_backtest_input",
                 "reason": str(exc),
