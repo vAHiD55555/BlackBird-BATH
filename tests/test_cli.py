@@ -307,4 +307,4 @@ def test_walk_forward_cli_derives_jpy_pip_size(tmp_path, monkeypatch, capsys):
     cli.main()
     result = json.loads(capsys.readouterr().out)
     assert result["pip_size"] == "0.01"
-    assert result["fold_count"] == 2
+    assert result["fold_count"] == 3
