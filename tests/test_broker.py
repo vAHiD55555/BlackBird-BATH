@@ -366,6 +366,7 @@ def test_broker_reports_closed_trade_to_persistent_supervisor_governance(tmp_pat
         agent_tokens={"trader-a": agent_token},
         allowed_symbols={"EURUSD"},
         governance=governance,
+        max_proposal_age_seconds=300,
     )
     server = make_server(
         SupervisorAuthority(SECRET), port=0, review_policy=policy,
