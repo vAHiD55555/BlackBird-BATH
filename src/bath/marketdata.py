@@ -149,3 +149,141 @@ class BiQuoteProvider:
                 target, source, Decimal(str(snapshot.bid)), Decimal(str(snapshot.ask)),
                 snapshot.timestamp, snapshot.source,
             )
+
+
+@dataclass(frozen=True)
+class MarketMidSnapshot:
+    symbol: str
+    mid: Decimal
+    timestamp: datetime
+    source: str
+
+
+class TwelveDataMidProvider:
+    """Optional independent mid-price cross-check; never an executable quote."""
+
+    BASE_URL = "https://api.twelvedata.com/time_series"
+
+    def __init__(self, api_key: str, *, timeout_seconds: float = 5.0,
+                 max_age_seconds: int = 90, opener: Callable = urlopen):
+        if not isinstance(api_key, str) or not api_key.strip():
+            raise ValueError("Twelve Data API key is required")
+        if timeout_seconds <= 0 or max_age_seconds <= 0:
+            raise ValueError("timeout and age limits must be positive")
+        self._api_key = api_key.strip()
+        self.timeout_seconds = timeout_seconds
+        self.max_age_seconds = max_age_seconds
+        self._opener = opener
+
+    def get_mid(self, symbol: str, *, now: datetime | None = None) -> MarketMidSnapshot:
+        if not isinstance(symbol, str) or not re.fullmatch(r"[A-Z]{6}", symbol.upper()):
+            raise MarketDataError("Forex symbol must contain exactly six letters")
+        normalized = symbol.upper()
+        params = {
+            "symbol": f"{normalized[:3]}/{normalized[3:]}",
+            "interval": "1min",
+            "outputsize": "1",
+            "timezone": "UTC",
+            "apikey": self._api_key,
+        }
+        from urllib.parse import urlencode
+        request = Request(
+            f"{self.BASE_URL}?{urlencode(params)}",
+            headers={"Accept": "application/json", "User-Agent": "BlackBird-BATH/0.1"},
+        )
+        try:
+            with self._opener(request, timeout=self.timeout_seconds) as response:
+                raw = response.read(65537)
+        except HTTPError as exc:
+            raise MarketDataError(f"Twelve Data HTTP error: {exc.code}") from exc
+        except (URLError, TimeoutError, OSError) as exc:
+            raise MarketDataError(f"Twelve Data transport failure: {exc}") from exc
+        if len(raw) > 65536:
+            raise MarketDataError("Twelve Data response exceeds size limit")
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise MarketDataError("Twelve Data returned invalid JSON") from exc
+        if not isinstance(payload, dict) or payload.get("status") == "error":
+            raise MarketDataError("Twelve Data returned an API error")
+        meta = payload.get("meta")
+        values = payload.get("values")
+        if not isinstance(meta, dict) or not isinstance(values, list) or not values:
+            raise MarketDataError("Twelve Data response missing meta or values")
+        meta_symbol = str(meta.get("symbol", "")).replace("/", "").upper()
+        if meta_symbol != normalized:
+            raise MarketDataError("Twelve Data symbol mismatch")
+        item = values[0]
+        if not isinstance(item, dict):
+            raise MarketDataError("Twelve Data candle is malformed")
+        try:
+            mid = Decimal(str(item["close"]))
+        except (KeyError, ValueError, TypeError) as exc:
+            raise MarketDataError("Twelve Data mid price missing or invalid") from exc
+        if not mid.is_finite() or mid <= 0:
+            raise MarketDataError("Twelve Data mid price must be finite and positive")
+        timestamp_text = item.get("datetime")
+        try:
+            timestamp = datetime.strptime(timestamp_text, "%Y-%m-%d %H:%M:%S").replace(
+                tzinfo=timezone.utc
+            )
+        except (TypeError, ValueError) as exc:
+            raise MarketDataError("Twelve Data timestamp invalid") from exc
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            raise MarketDataError("local validation time must be timezone-aware")
+        age = (current.astimezone(timezone.utc) - timestamp).total_seconds()
+        if age < 0:
+            raise MarketDataError("future-dated Twelve Data point rejected")
+        if age > self.max_age_seconds:
+            raise MarketDataError("Twelve Data point is stale")
+        return MarketMidSnapshot(normalized, mid, timestamp, "twelvedata:mid_1min")
+
+
+@dataclass(frozen=True)
+class DataQualityReport:
+    accepted: bool
+    symbol: str
+    primary_mid: Decimal
+    secondary_mid: Decimal
+    divergence_pips: Decimal
+    timestamp_skew_seconds: float
+
+
+class DataQualityGate:
+    """Requires an independent mid-price cross-check before paper approval."""
+
+    def __init__(self, *, max_timestamp_skew_seconds: int = 90,
+                 max_divergence_pips: Number = "3"):
+        if max_timestamp_skew_seconds <= 0 or dec(max_divergence_pips, "max_divergence_pips") <= 0:
+            raise ValueError("data quality thresholds must be positive")
+        self.max_timestamp_skew_seconds = max_timestamp_skew_seconds
+        self.max_divergence_pips = dec(max_divergence_pips, "max_divergence_pips")
+
+    def compare(self, primary: MarketSnapshot, secondary: MarketMidSnapshot,
+                *, pip_size: Number, now: datetime | None = None) -> DataQualityReport:
+        primary.validate()
+        pip = dec(pip_size, "pip_size")
+        if pip <= 0:
+            raise MarketDataError("pip_size must be positive")
+        if primary.symbol.replace("/", "").upper() != secondary.symbol.replace("/", "").upper():
+            raise MarketDataError("market data providers disagree on symbol")
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None or secondary.timestamp.tzinfo is None:
+            raise MarketDataError("data quality timestamps must be timezone-aware")
+        p_age = (current.astimezone(timezone.utc) - primary.timestamp.astimezone(timezone.utc)).total_seconds()
+        s_age = (current.astimezone(timezone.utc) - secondary.timestamp.astimezone(timezone.utc)).total_seconds()
+        if p_age < 0 or s_age < 0:
+            raise MarketDataError("future data rejected by quality gate")
+        if s_age > self.max_timestamp_skew_seconds:
+            raise MarketDataError("secondary market data is stale")
+        skew = abs((primary.timestamp - secondary.timestamp).total_seconds())
+        if skew > self.max_timestamp_skew_seconds:
+            raise MarketDataError("market data timestamps are not aligned")
+        primary_mid = (Decimal(str(primary.bid)) + Decimal(str(primary.ask))) / Decimal("2")
+        divergence = abs(primary_mid - secondary.mid) / pip
+        if divergence > self.max_divergence_pips:
+            raise MarketDataError("independent market data divergence exceeds threshold")
+        return DataQualityReport(
+            True, primary.symbol, primary_mid, secondary.mid, divergence, skew
+        )
