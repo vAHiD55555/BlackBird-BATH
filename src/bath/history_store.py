@@ -223,28 +223,31 @@ class CandleStore:
                 "SELECT * FROM candles WHERE dataset_id=? ORDER BY ordinal",
                 (dataset_id,),
             ).fetchall()
-        candles = tuple(
-            Candle(
-                symbol=dataset["symbol"],
-                timeframe=dataset["timeframe"],
-                open_time=datetime.fromisoformat(row["open_time"]),
-                open=Decimal(row["open"]),
-                high=Decimal(row["high"]),
-                low=Decimal(row["low"]),
-                close=Decimal(row["close"]),
-                volume=Decimal(row["volume"]) if row["volume"] is not None else None,
-                source=dataset["source"],
-                spread_pips=(
-                    Decimal(row["spread_pips"])
-                    if row["spread_pips"] is not None else None
-                ),
+        try:
+            candles = tuple(
+                Candle(
+                    symbol=dataset["symbol"],
+                    timeframe=dataset["timeframe"],
+                    open_time=datetime.fromisoformat(row["open_time"]),
+                    open=Decimal(row["open"]),
+                    high=Decimal(row["high"]),
+                    low=Decimal(row["low"]),
+                    close=Decimal(row["close"]),
+                    volume=Decimal(row["volume"]) if row["volume"] is not None else None,
+                    source=dataset["source"],
+                    spread_pips=(
+                        Decimal(row["spread_pips"])
+                        if row["spread_pips"] is not None else None
+                    ),
+                )
+                for row in rows
             )
-            for row in rows
-        )
-        series = CandleSeries(
-            dataset["symbol"], dataset["timeframe"], candles,
-            dataset["source"], price_type=dataset["price_type"],
-        )
+            series = CandleSeries(
+                dataset["symbol"], dataset["timeframe"], candles,
+                dataset["source"], price_type=dataset["price_type"],
+            )
+        except (InvalidOperation, ValueError, TypeError, KeyError) as exc:
+            raise RuntimeError("stored research dataset contains invalid candle data") from exc
         if self.content_hash(series) != dataset["content_sha256"]:
             raise RuntimeError("stored research dataset hash mismatch")
         if len(candles) != dataset["bar_count"]:
