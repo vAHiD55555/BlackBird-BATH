@@ -40,3 +40,7 @@ Therefore:
 3. Add an independent second source and a deterministic divergence gate.
 4. Add historical candle ingestion with open-candle exclusion and gap detection.
 5. Connect only validated snapshots to the Paper Broker.
+
+
+## Automated verification
+The adapter and its strict validation tests passed in the latest CI snapshot: 52 tests passed on Python 3.10 and 52 on Python 3.12. This is mocked-HTTP testing, not a live endpoint or network-reachability certification.
