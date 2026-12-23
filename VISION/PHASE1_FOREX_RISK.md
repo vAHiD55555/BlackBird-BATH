@@ -20,8 +20,8 @@ No live trading integration is permitted. No credentials or provider-specific as
 When the instrument quote currency equals the account currency, conversion is exactly 1. Otherwise a fresh, explicitly sourced conversion rate is mandatory. Missing or stale conversion data must reject the calculation; no fallback or guessed rate is allowed.
 
 ## Next steps
-1. Integrate this calculator into the policy gate with an explicit account-equity risk cap.
-2. Add instrument/account configuration loading with strict Decimal parsing.
+1. Complete independent review of the integrated policy gate and its account-equity risk caps.
+2. Add validated instrument/account configuration loading with strict Decimal parsing.
 3. Add a market-data gateway contract, provider timestamp semantics and stale/future-data tests.
 4. Implement a paper-only broker with deterministic fills and separately itemized spread, slippage, commission and financing.
 5. Add an independent supervisor and append-only tamper-evident audit chain.
