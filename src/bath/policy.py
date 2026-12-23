@@ -3,7 +3,8 @@ import math
 
 from .config import Settings
 from .forex import AccountSpec, ConversionRate, ForexRiskCalculator, InstrumentSpec
-from .models import MarketSnapshot, TradeProposal\nfrom .marketdata import DataQualityGate, MarketDataError, MarketMidSnapshot
+from .models import MarketSnapshot, TradeProposal
+from .marketdata import DataQualityGate, MarketDataError, MarketMidSnapshot
 
 
 @dataclass(frozen=True)
