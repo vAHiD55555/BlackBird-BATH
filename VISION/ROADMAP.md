@@ -8,7 +8,7 @@ Version 1 remains **paper-only**. Do not add a live broker, live order route, or
 ## Current verified baseline
 - Branch: `gpt-6`.
 - Pull request: [#1 — Phase 0 + Phase 1A](https://github.com/vAHiD55555/BlackBird-BATH/pull/1), intentionally not merged into `master`.
-- Latest code test baseline: 222 tests passed on Python 3.10 and 3.12 at commit `df947e7b3bd94ae114e22cf30d90eeef2544badb`; the subsequent test-only commit is also queued for verification.
+- Latest code test baseline: 222 tests passed on Python 3.10 and 3.12 at commit `df947e7b3bd94ae114e22cf30d90eeef2544badb`; the subsequent test-only commit `cb4b59e315abb97a988c29a6e37efd20623e5438` also passed the same 222-test suite.
 - Subsequent commits extend the history-store compatibility migration; verify CI again before treating that newer head as tested.
 - Detailed evidence: [CI_STATUS.md](CI_STATUS.md).
 
