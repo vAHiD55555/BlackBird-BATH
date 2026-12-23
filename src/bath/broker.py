@@ -85,9 +85,9 @@ class PaperBroker:
         self._balance = Decimal(str(settings.initial_equity))
         self._positions: dict[str, PaperPosition] = {}
         self._used_proposal_ids: set[str] = set()
-        self.high_watermark = self._balance
-        self.day_start_equity = self._balance
-        self.day_key = datetime.now(timezone.utc).date().isoformat()
+        self._high_watermark = self._balance
+        self._day_start_equity = self._balance
+        self._day_key = datetime.now(timezone.utc).date().isoformat()
         self._last_metrics: PaperAccountMetrics | None = None
         self._load_or_initialize()
 
@@ -132,14 +132,14 @@ class PaperBroker:
                 "day_key": now.date().isoformat(),
                 "created_at": now.isoformat(),
             })
-            self.day_key = now.date().isoformat()
+            self._day_key = now.date().isoformat()
             return
         payload = account_event["payload"]
         if payload["account_currency"].upper() != self.account.currency.upper():
             raise PaperExecutionRejected("ledger account currency mismatch")
         if Decimal(payload["initial_equity"]) != initial:
             raise PaperExecutionRejected("ledger initial equity mismatch")
-        self.day_key = payload["day_key"]
+        self._day_key = payload["day_key"]
 
         for event in events:
             data = event["payload"]
@@ -166,24 +166,24 @@ class PaperBroker:
                 self._balance = Decimal(data["balance_after"])
             elif event["event_type"] == "paper.account_marked":
                 self._balance = Decimal(data["balance"])
-                self.high_watermark = Decimal(data["high_watermark"])
-                self.day_start_equity = Decimal(data["day_start_equity"])
-                self.day_key = data["day_key"]
+                self._high_watermark = Decimal(data["high_watermark"])
+                self._day_start_equity = Decimal(data["day_start_equity"])
+                self._day_key = data["day_key"]
 
     def _metrics_without_positions(self, now: datetime) -> PaperAccountMetrics:
         equity = self._balance
         day_key = now.date().isoformat()
-        day_start = equity if day_key != self.day_key else self.day_start_equity
-        high_watermark = max(self.high_watermark, equity)
+        day_start = equity if day_key != self._day_key else self._day_start_equity
+        high_watermark = max(self._high_watermark, equity)
         daily_loss = max(Decimal("0"), (day_start - equity) / day_start)
         drawdown = max(Decimal("0"), (high_watermark - equity) / high_watermark)
         metrics = PaperAccountMetrics(
             self._balance, equity, Decimal("0"), Decimal("0"), Decimal("0"),
             daily_loss, drawdown, high_watermark, day_start, now,
         )
-        self.high_watermark = high_watermark
-        self.day_start_equity = day_start
-        self.day_key = day_key
+        self._high_watermark = high_watermark
+        self._day_start_equity = day_start
+        self._day_key = day_key
         self.ledger.append("paper.account_marked", {
             "balance": str(self._balance),
             "equity": str(equity),
@@ -211,6 +211,18 @@ class PaperBroker:
     @property
     def used_proposal_ids(self) -> frozenset[str]:
         return frozenset(self._used_proposal_ids)
+
+    @property
+    def high_watermark(self) -> Decimal:
+        return self._high_watermark
+
+    @property
+    def day_start_equity(self) -> Decimal:
+        return self._day_start_equity
+
+    @property
+    def day_key(self) -> str:
+        return self._day_key
 
     @property
     def open_risk_amount(self) -> Decimal:
@@ -460,10 +472,10 @@ class PaperBroker:
         if equity <= 0:
             raise PaperExecutionRejected("non-positive account equity")
         day_key = current.date().isoformat()
-        day_start = self.day_start_equity
-        if day_key != self.day_key:
+        day_start = self._day_start_equity
+        if day_key != self._day_key:
             day_start = equity
-        high_watermark = max(self.high_watermark, equity)
+        high_watermark = max(self._high_watermark, equity)
         daily_loss = max(Decimal("0"), (day_start - equity) / day_start)
         drawdown = max(Decimal("0"), (high_watermark - equity) / high_watermark)
         open_risk_fraction = risk_amount / equity
@@ -486,8 +498,8 @@ class PaperBroker:
             "timestamp": current.isoformat(),
             "marks": marks,
         })
-        self.high_watermark = high_watermark
-        self.day_start_equity = day_start
-        self.day_key = day_key
+        self._high_watermark = high_watermark
+        self._day_start_equity = day_start
+        self._day_key = day_key
         self._last_metrics = metrics
         return metrics
