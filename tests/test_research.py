@@ -260,3 +260,17 @@ def test_walk_forward_rejects_overlapping_test_windows():
         walk_forward_folds(
             100, train_bars=20, test_bars=10, purge_bars=5, step_bars=5
         )
+
+
+def test_backtest_lot_cap_is_rounded_down_to_valid_lot_step():
+    config = BacktestConfig(
+        max_lot=Decimal("0.015"),
+        min_lot=Decimal("0.01"),
+        lot_step=Decimal("0.01"),
+    )
+    lots = BacktestEngine(config)._lots(
+        Decimal("10000"), Decimal("1.1000"), Decimal("1.0990"),
+        Decimal("1.0"),
+    )
+    assert lots == Decimal("0.01")
+    assert lots / config.lot_step == (lots / config.lot_step).to_integral_value()
