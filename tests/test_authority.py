@@ -119,13 +119,14 @@ def test_remote_supervisor_verifier_accepts_valid_approval():
 def test_remote_supervisor_verifier_rejects_tampered_approval():
     import threading
     from bath.authority import SupervisorApprovalClient
-    from bath.supervisor import make_server
+    from bath.supervisor import SupervisorReviewPolicy, make_server
 
     authority = SupervisorAuthority(SECRET)
     item = proposal()
     approval = authority.issue(item, reviewer_id="supervisor-b", now=NOW)
     approval = replace(approval, signature="f" * 64)
-    server = make_server(authority, port=0)
+    policy = SupervisorReviewPolicy(agent_tokens={"trader-a": "agent-token-at-least-32-bytes-long"})
+    server = make_server(authority, port=0, review_policy=policy)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -201,7 +202,7 @@ def test_remote_supervisor_rejects_unknown_agent_token():
             f"http://127.0.0.1:{server.server_address[1]}"
         )
         with pytest.raises(SupervisorApprovalError, match="authentication failed"):
-            client.request_approval(proposal(), agent_token="wrong-token-at-least-32-bytes")
+            client.request_approval(proposal(), agent_token="wrong-token-at-least-32-bytes-long")
     finally:
         server.shutdown()
         server.server_close()
