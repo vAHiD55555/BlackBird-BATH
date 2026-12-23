@@ -30,11 +30,9 @@
 - The current service is a deterministic approval gate, not a fully independent AI supervisor.
 
 ## Not implemented yet
-- Persistent agent state: ACTIVE, LIMITED, PROBATION, QUARANTINED, DISABLED.
-- Independent outcome tracking, failure thresholds and probation/recovery rules.
-- Supervisor reconciliation against account state, open risk and drawdown.
-- A policy for reducing risk based on agent reliability and strategy evidence.
-- Model-assisted review with bounded, auditable outputs.
+- Pending-report retry/reconciliation when the supervisor is unavailable.
+- Full supervisor reconciliation against account state, open risk and drawdown.
+- A formal LIMITED-state transition and policy based on independently evaluated strategy evidence.
 - Model-assisted review with bounded, auditable outputs.
 - External multi-host supervisor deployment and TLS termination.
 
@@ -42,8 +40,7 @@
 The latest CI run is recorded in [CI_STATUS.md](CI_STATUS.md). Tests cover signed approvals, proposal fingerprinting, expiry, replay prevention, agent authentication, symbol allowlist, stale proposals, loopback/TLS constraints and broker-to-supervisor integration.
 
 ## Next steps
-1. Add a persistent, append-only supervisor event store and explicit agent state machine.
-2. Connect broker outcomes and policy rejections to the supervisor's reliability history.
-3. Add deterministic account-level review before signing each proposal.
-4. Add probation/quarantine and supervisor-reviewed recovery gates.
-5. Only then add bounded model-assisted review. Model output must never sign or bypass policy.
+1. Add automatic retry/reconciliation for broker outcome reports retained as pending events.
+2. Add deterministic account-level review against equity, exposure, drawdown and circuit-breaker state before signing each proposal.
+3. Add a formal LIMITED-state transition and policy based on independently evaluated strategy evidence.
+4. Add model-assisted review only after deterministic governance is complete; model output must never sign or bypass policy.
