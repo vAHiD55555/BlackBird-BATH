@@ -143,7 +143,7 @@ def test_dukascopy_tick_provider_builds_mid_candles_and_observed_spread(tmp_path
     rows = [
         f"{int(base.timestamp()*1000)},1.1002,1.1000,1,1",
         f"{int((base+timedelta(seconds=30)).timestamp()*1000)},1.1006,1.1002,1,1",
-        f"{int((base+timedelta(minutes=1)).timestamp()*1000)},1.1005,1.1001,1,1",
+        f"{int((base+timedelta(minutes=1)).timestamp()*1000)},1.1003,1.1001,1,1",
         f"{int((base+timedelta(seconds=90)).timestamp()*1000)},1.1005,1.1003,1,1",
         f"{int((base+timedelta(minutes=2)).timestamp()*1000)},1.1008,1.1006,1,1",
     ]
