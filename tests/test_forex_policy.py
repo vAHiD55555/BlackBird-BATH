@@ -115,3 +115,15 @@ def test_forex_policy_requires_independent_secondary_source():
     )
     assert not decision.approved
     assert decision.reason == "independent_data_source_missing"
+
+def test_forex_policy_rejects_divergent_secondary_market_data():
+    now = datetime.now(timezone.utc)
+    quote = MarketSnapshot("EURUSD", 1.0999, 1.1001, now, "biquote:feed")
+    proposal = TradeProposal("p8", "trader-a", "EURUSD", Side.BUY,
+                             1.1001, 1.0990, 0.10, now)
+    decision = PolicyEngine(Settings()).evaluate_forex(
+        proposal, quote, eurusd_instrument(), AccountSpec("USD"),
+        equity=10_000, secondary_mid=secondary("EURUSD", "1.1005", now),
+    )
+    assert not decision.approved
+    assert decision.reason.startswith("market_data_quality_rejected:")
