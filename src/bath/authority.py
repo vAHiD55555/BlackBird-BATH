@@ -16,6 +16,11 @@ class SupervisorApprovalError(RuntimeError):
     pass
 
 
+class SupervisorUnavailableError(SupervisorApprovalError):
+    """Transport/server outage; not evidence of agent misconduct."""
+    pass
+
+
 @dataclass(frozen=True)
 class SupervisorApproval:
     proposal_id: str
@@ -239,14 +244,18 @@ class SupervisorApprovalClient:
             with urlopen(request, timeout=self.timeout_seconds) as response:
                 result = json.loads(response.read(8193).decode("utf-8"))
         except HTTPError as exc:
+            if exc.code >= 500 or exc.code == 429:
+                raise SupervisorUnavailableError(
+                    f"independent supervisor unavailable: HTTP {exc.code}"
+                ) from exc
             try:
                 result = json.loads(exc.read(8193).decode("utf-8"))
                 reason = result.get("error", "approval rejected")
             except Exception:
                 reason = "supervisor rejected approval"
             raise SupervisorApprovalError(str(reason)) from exc
-        except (URLError, TimeoutError, OSError, ValueError) as exc:
-            raise SupervisorApprovalError(
+        except (URLError, TimeoutError, OSError) as exc:
+            raise SupervisorUnavailableError(
                 f"independent supervisor unavailable: {exc}"
             ) from exc
         if not isinstance(result, dict) or result.get("ok") is not True:
