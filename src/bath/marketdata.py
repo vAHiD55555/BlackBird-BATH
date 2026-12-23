@@ -17,7 +17,14 @@ from .forex import ConversionRate
 from .models import MarketSnapshot
 
 
-class MarketDataProvider(Protocol):\n    def get_snapshot(self, symbol: str, *, now: datetime | None = None) -> MarketSnapshot: ...\n\n    def get_conversion(self, from_currency: str, to_currency: str,\n                       *, now: datetime | None = None) -> ConversionRate: ...\n\n\nclass MarketDataError(RuntimeError):
+class MarketDataProvider(Protocol):
+    def get_snapshot(self, symbol: str, *, now: datetime | None = None) -> MarketSnapshot: ...
+
+    def get_conversion(self, from_currency: str, to_currency: str,
+                       *, now: datetime | None = None) -> ConversionRate: ...
+
+
+class MarketDataError(RuntimeError):
     """The provider did not return a usable, fresh quote."""
 
 
