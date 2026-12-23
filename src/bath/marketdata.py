@@ -12,7 +12,7 @@ from typing import Callable, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from .forex import ConversionRate
+from .forex import ConversionRate, Number, dec
 from .models import MarketSnapshot
 
 
@@ -285,5 +285,5 @@ class DataQualityGate:
         if divergence > self.max_divergence_pips:
             raise MarketDataError("independent market data divergence exceeds threshold")
         return DataQualityReport(
-            True, primary.symbol, primary_mid, secondary.mid, divergence, skew
+            True, primary.symbol, primary_mid, secondary_mid, divergence, skew
         )
