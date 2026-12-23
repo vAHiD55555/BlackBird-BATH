@@ -19,7 +19,7 @@ python -m venv .venv
 pip install -e ".[dev]"
 cp .env.example .env
 pytest -q
-bath health
+bath health\n# Read-only market-data connectivity check (no orders)\nbath marketdata-check EURUSD
 ```
 
 If editable installation is inconvenient:
@@ -32,7 +32,7 @@ Implemented:
 - Environment-based configuration with validation.
 - Typed trade proposal and market snapshot models.
 - Deterministic risk/policy gate.
-- SQLite append-only event ledger interface.
+- SQLite immutable, hash-chained event ledger.\n- Strict BiQuote market-data adapter candidate and read-only connectivity check.
 - Health command.
 - Unit tests for safety boundaries.
 
