@@ -277,6 +277,7 @@ def test_daily_loss_circuit_breaker_is_latched_and_persisted(tmp_path):
     position = open_one(instance, proposal("p1"))
     instance.primary_provider.current = quote(1.0990, 1.0992)
     instance.close_position(position_id=position.position_id, now=NOW)
+    assert instance.trading_halted
     metrics = instance.mark_to_market(now=NOW)
     assert metrics.daily_loss_fraction >= Decimal("0.0001")
     assert instance.trading_halted
