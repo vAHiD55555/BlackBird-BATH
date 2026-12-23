@@ -22,7 +22,7 @@ No live trading integration is permitted. No credentials or provider-specific as
 When the instrument quote currency equals the account currency, conversion is exactly 1. Otherwise a fresh, explicitly sourced bid/ask conversion quote is mandatory. Missing or stale conversion data must reject the calculation; no fallback or guessed rate is allowed.
 
 ## Automated verification
-Latest CI matrix: 61 tests passed on Python 3.10 and 61 tests passed on Python 3.12. See [CI_STATUS.md](CI_STATUS.md).
+The previous 61-test matrix passed on Python 3.10 and 3.12. The current dual-source policy integration requires a fresh CI run; see [CI_STATUS.md](CI_STATUS.md).
 
 ## Remaining work
 1. Add validated instrument/account configuration loading with strict Decimal parsing.
