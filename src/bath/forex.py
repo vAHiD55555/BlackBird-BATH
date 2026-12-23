@@ -29,11 +29,11 @@ class InstrumentSpec:
     symbol: str
     base_currency: str
     quote_currency: str
-    contract_size: Decimal = Decimal("100000")
-    pip_size: Decimal = Decimal("0.0001")
-    tick_size: Decimal = Decimal("0.00001")
-    min_lot: Decimal = Decimal("0.01")
-    lot_step: Decimal = Decimal("0.01")
+    contract_size: Decimal
+    pip_size: Decimal
+    tick_size: Decimal
+    min_lot: Decimal
+    lot_step: Decimal
 
     def validate(self) -> None:
         if (not self.symbol.strip() or len(self.base_currency) != 3
@@ -152,6 +152,7 @@ class ForexRiskCalculator:
         stop = dec(stop_loss, "stop_loss")
         contract_size = dec(instrument.contract_size, "contract_size")
         pip_size = dec(instrument.pip_size, "pip_size")
+        tick_size = dec(instrument.tick_size, "tick_size")
         min_lot = dec(instrument.min_lot, "min_lot")
         lot_step = dec(instrument.lot_step, "lot_step")
         slip = dec(slippage_pips_per_side, "slippage_pips_per_side")
@@ -165,6 +166,9 @@ class ForexRiskCalculator:
             raise ValueError("slippage and commission cannot be negative")
 
         bid, ask = dec(snapshot.bid, "bid"), dec(snapshot.ask, "ask")
+        for field_name, price in (("bid", bid), ("ask", ask), ("stop_loss", stop)):
+            if (price / tick_size) != (price / tick_size).to_integral_value():
+                raise ValueError(f"{field_name} is not aligned to instrument tick size")
         if side == Side.BUY:
             entry = ask
             if stop >= bid:
