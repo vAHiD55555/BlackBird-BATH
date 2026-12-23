@@ -111,3 +111,20 @@ def test_outcome_report_id_is_idempotent_and_bound_to_agent(tmp_path):
         g.record_outcome(
             "trader-b", success=False, report_id="stable-report-1"
         )
+
+
+def test_concurrent_duplicate_report_id_is_applied_once(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    g = governance(tmp_path, max_consecutive_failures=2)
+    g.register_agent("trader-a")
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(
+            lambda _: g.record_outcome(
+                "trader-a", success=False, report_id="stable-report-1"
+            ),
+            range(16),
+        ))
+    assert len(results) == 16
+    assert g.history("trader-a") == (False,)
+    assert g.state("trader-a") == AgentState.PROBATION
