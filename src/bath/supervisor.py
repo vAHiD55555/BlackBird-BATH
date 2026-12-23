@@ -209,7 +209,17 @@ def make_server(authority: SupervisorAuthority, host: str = "127.0.0.1",
                     if not review_policy.authenticate(agent_id, supplied):
                         self._reply(403, {"ok": False, "error": "agent authentication failed"})
                         return
-                    scale = review_policy.review(proposal)
+                    try:
+                        scale = review_policy.review(proposal)
+                    except SupervisorApprovalError as exc:
+                        if review_policy.governance is not None:
+                            current_state = review_policy.governance.state(agent_id)
+                            if current_state not in {AgentState.QUARANTINED, AgentState.DISABLED}:
+                                review_policy.governance.record_outcome(
+                                    agent_id, success=False,
+                                    reason=f"supervisor review rejected: {exc}",
+                                )
+                        raise
                     approval = authority.issue(
                         proposal,
                         reviewer_id=review_policy.reviewer_id,
