@@ -183,6 +183,6 @@ def test_ledger_account_currency_mismatch_fails_closed(tmp_path):
 
 def test_non_integral_or_non_positive_equity_is_rejected_by_metrics(tmp_path):
     instance = broker(tmp_path)
-    instance.balance = Decimal("-1")
+    instance._balance = Decimal("-1")
     with pytest.raises(PaperExecutionRejected, match="non-positive"):
         instance.mark_to_market(quotes={}, now=NOW)
