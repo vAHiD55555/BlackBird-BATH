@@ -138,3 +138,28 @@ def test_history_check_cli_rejects_missing_csv(tmp_path, monkeypatch, capsys):
         cli.main()
     assert exc.value.code == 2
     assert '"invalid_dataset"' in capsys.readouterr().out
+
+
+def test_backtest_cli_runs_research_baseline_without_live_execution(tmp_path, monkeypatch, capsys):
+    import sys
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    rows = ["timestamp,open,high,low,close,volume"]
+    for index in range(25):
+        opened = now - timedelta(hours=25 - index)
+        rows.append(
+            f"{opened.isoformat()},1.1000,1.1001,1.0999,1.1000,100"
+        )
+    path = tmp_path / "flat.csv"
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv",
+        ["bath", "backtest", "EURUSD", "--csv", str(path),
+         "--timeframe", "H1", "--fast", "2", "--slow", "3"],
+    )
+    cli.main()
+    output = capsys.readouterr().out
+    assert '"trade_count": 0' in output
+    assert '"research_only": true' in output
+    assert '"live_execution": false' in output
