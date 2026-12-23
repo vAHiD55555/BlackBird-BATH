@@ -230,7 +230,7 @@ class PaperBroker:
 
     def open_position(self, *, proposal: TradeProposal, snapshot: MarketSnapshot,
                       instrument: InstrumentSpec,
-                      secondary_mid: MarketMidSnapshot,
+                      secondary_mid: MarketMidSnapshot | None = None,
                       conversion: ConversionRate | None = None,
                       supervisor_available: bool = True,
                       now: datetime | None = None) -> PaperPosition:
