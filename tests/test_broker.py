@@ -291,3 +291,17 @@ def test_daily_loss_circuit_breaker_is_latched_and_persisted(tmp_path):
         authority=instance.supervisor_authority,
     )
     assert restored.trading_halted
+
+
+def test_broker_default_verifier_does_not_load_signing_secret(tmp_path, monkeypatch):
+    from bath.authority import SupervisorApprovalClient
+    monkeypatch.setenv("BATH_SUPERVISOR_URL", "http://127.0.0.1:8765")
+    monkeypatch.delenv("BATH_SUPERVISOR_HMAC_KEY", raising=False)
+    instance = PaperBroker(
+        ledger=EventLedger(str(tmp_path / "remote.sqlite3")),
+        settings=Settings(),
+        account=AccountSpec("USD"),
+        primary_provider=FakePrimaryProvider(),
+        secondary_provider=FakeSecondaryProvider(),
+    )
+    assert isinstance(instance._authority(), SupervisorApprovalClient)
