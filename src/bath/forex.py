@@ -40,6 +40,10 @@ class InstrumentSpec:
                 or not self.base_currency.isascii() or not self.quote_currency.isascii()
                 or not self.base_currency.isalpha() or not self.quote_currency.isalpha()):
             raise ValueError("valid symbol and three-letter currencies are required")
+        canonical_symbol = self.symbol.upper().replace("/", "").replace("_", "")
+        if canonical_symbol != (
+                self.base_currency.upper() + self.quote_currency.upper()):
+            raise ValueError("instrument symbol must match base and quote currencies")
         values = {name: dec(getattr(self, name), name) for name in
                   ("contract_size", "pip_size", "tick_size", "min_lot", "lot_step")}
         if any(value <= 0 for value in values.values()):
@@ -200,9 +204,9 @@ class ForexRiskCalculator:
 
         distance = abs(entry - stop) + (Decimal("2") * slip * pip_size)
         price_risk_quote = distance * contract_size * quantity
-        factor = self._conversion_factor(instrument, account, conversion)
         if conversion is not None and instrument.quote_currency.upper() != account.currency.upper():
             conversion.validate(self.max_conversion_age_seconds, current)
+        factor = self._conversion_factor(instrument, account, conversion)
         commission_account = commission * quantity
         total_account = price_risk_quote * factor + commission_account
         return ForexRiskResult(
