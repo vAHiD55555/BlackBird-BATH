@@ -29,6 +29,7 @@ class Candle:
     volume: Decimal | None = None
     source: str = "csv"
     spread_pips: Decimal | None = None
+    spread_pip_size: Decimal | None = None
 
     @property
     def close_time(self) -> datetime:
@@ -56,6 +57,10 @@ class Candle:
             not self.spread_pips.is_finite() or self.spread_pips < 0
         ):
             raise ValueError("candle spread must be finite and non-negative")
+        if self.spread_pip_size is not None and (
+            not self.spread_pip_size.is_finite() or self.spread_pip_size <= 0
+        ):
+            raise ValueError("spread pip size must be finite and positive")
 
 
 @dataclass(frozen=True)
@@ -235,6 +240,7 @@ class DukascopyTickCsvProvider:
                 volume=None,
                 source="dukascopy:bid-ask-ticks",
                 spread_pips=values["spread_sum"] / Decimal(values["tick_count"]),
+                spread_pip_size=pip,
             )
             candle.validate()
             candles.append(candle)
