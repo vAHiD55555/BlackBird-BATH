@@ -120,9 +120,17 @@ def main():
     if args.command == "history-check":
         if not args.symbol or not args.csv_path:
             parser.error("history-check requires SYMBOL and --csv PATH")
-        series = CsvCandleProvider().load(
-            args.csv_path, symbol=args.symbol, timeframe=args.timeframe
-        )
+        try:
+            series = CsvCandleProvider().load(
+                args.csv_path, symbol=args.symbol, timeframe=args.timeframe
+            )
+        except (OSError, ValueError) as exc:
+            print(json.dumps({
+                "status": "invalid_dataset",
+                "reason": str(exc),
+                "live_execution": False,
+            }, indent=2))
+            raise SystemExit(2)
         print(json.dumps({
             "status": "ok",
             "symbol": series.symbol,
