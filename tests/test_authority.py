@@ -97,12 +97,12 @@ def test_supervisor_key_must_be_configured(monkeypatch):
 def test_remote_supervisor_verifier_accepts_valid_approval():
     import threading
     from bath.authority import SupervisorApprovalClient
-    from bath.supervisor import make_server
+    from bath.supervisor import SupervisorReviewPolicy, make_server
 
     authority = SupervisorAuthority(SECRET)
     item = proposal()
     approval = authority.issue(item, reviewer_id="supervisor-b", now=NOW)
-    server = make_server(authority, port=0)
+    server = make_server(authority, port=0, review_policy=SupervisorReviewPolicy(agent_tokens={"trader-a": "agent-token-at-least-32-bytes-long"}))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -154,3 +154,70 @@ def test_supervisor_verifier_unavailable_fails_closed():
     client = SupervisorApprovalClient("http://127.0.0.1:1", timeout_seconds=0.2)
     with pytest.raises(SupervisorApprovalError, match="unavailable"):
         client.verify(approval, item)
+
+
+def test_remote_supervisor_reviews_authenticated_proposal_and_issues_signed_approval():
+    import threading
+    from bath.authority import SupervisorApprovalClient
+    from bath.supervisor import SupervisorReviewPolicy, make_server
+
+    authority = SupervisorAuthority(SECRET)
+    token = "agent-token-at-least-32-bytes-long"
+    policy = SupervisorReviewPolicy(
+        agent_tokens={"trader-a": token},
+        allowed_symbols={"EURUSD"},
+        risk_scale="0.5",
+    )
+    server = make_server(authority, port=0, review_policy=policy)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = SupervisorApprovalClient(
+            f"http://127.0.0.1:{server.server_address[1]}"
+        )
+        item = proposal()
+        approval = client.request_approval(item, agent_token=token)
+        assert approval.reviewer_id == "supervisor-local"
+        assert authority.verify(approval, item) == Decimal("0.5")
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_remote_supervisor_rejects_unknown_agent_token():
+    import threading
+    from bath.authority import SupervisorApprovalClient
+    from bath.supervisor import SupervisorReviewPolicy, make_server
+
+    policy = SupervisorReviewPolicy(
+        agent_tokens={"trader-a": "agent-token-at-least-32-bytes-long"}
+    )
+    server = make_server(SupervisorAuthority(SECRET), port=0, review_policy=policy)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = SupervisorApprovalClient(
+            f"http://127.0.0.1:{server.server_address[1]}"
+        )
+        with pytest.raises(SupervisorApprovalError, match="authentication failed"):
+            client.request_approval(proposal(), agent_token="wrong-token-at-least-32-bytes")
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_supervisor_policy_rejects_stale_and_unlisted_proposals():
+    from bath.supervisor import SupervisorReviewPolicy
+    policy = SupervisorReviewPolicy(
+        agent_tokens={"trader-a": "agent-token-at-least-32-bytes-long"},
+        allowed_symbols={"EURUSD"},
+        max_proposal_age_seconds=5,
+    )
+    with pytest.raises(SupervisorApprovalError, match="stale"):
+        policy.review(
+            replace(proposal(), created_at=NOW - timedelta(seconds=10)), now=NOW
+        )
+    with pytest.raises(SupervisorApprovalError, match="allowlist"):
+        policy.review(replace(proposal(), symbol="USDJPY"), now=NOW)
