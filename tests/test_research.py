@@ -1,0 +1,160 @@
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+
+from bath.history import Candle, CandleSeries
+from bath.models import Side
+from bath.research import (
+    BacktestConfig, BacktestEngine, SmaCrossStrategy, TradeSignal,
+    walk_forward_folds,
+)
+
+
+START = datetime(2026, 12, 23, 9, 0, tzinfo=timezone.utc)
+
+
+def bar(minute, opened, high, low, closed):
+    return Candle(
+        "EURUSD", "M1", START + timedelta(minutes=minute),
+        Decimal(opened), Decimal(high), Decimal(low), Decimal(closed),
+    )
+
+
+def sample_series(*bars):
+    return CandleSeries("EURUSD", "M1", tuple(bars), "synthetic-test")
+
+
+class OneShotStrategy:
+    name = "one-shot-test"
+
+    def __init__(self, stop="1.0990"):
+        self.stop = Decimal(stop)
+        self.seen_lengths = []
+
+    def signal(self, closed_history):
+        self.seen_lengths.append(len(closed_history))
+        if len(closed_history) == 1:
+            return TradeSignal(Side.BUY, self.stop)
+        return None
+
+
+def standard_bars():
+    return sample_series(
+        bar(0, "1.1000", "1.1010", "1.0995", "1.1000"),
+        bar(1, "1.1001", "1.1005", "1.0995", "1.1002"),
+        bar(2, "1.1010", "1.1012", "1.0988", "1.0990"),
+    )
+
+
+def test_backtest_executes_signal_on_next_bar_and_models_all_costs():
+    strategy = OneShotStrategy()
+    result = BacktestEngine().run(standard_bars(), strategy)
+    assert len(result.trades) == 1
+    trade = result.trades[0]
+    assert trade.entry_time == START + timedelta(minutes=1)
+    assert trade.exit_time == START + timedelta(minutes=3)
+    assert trade.entry_mid == Decimal("1.1001")
+    assert trade.exit_mid == Decimal("1.0990")
+    assert trade.lots == Decimal("0.17")
+    assert trade.entry_fill == Decimal("1.10021")
+    assert trade.exit_fill == Decimal("1.09889")
+    assert trade.gross_pnl == Decimal("-18.700000")
+    assert trade.spread_cost == Decimal("2.040000")
+    assert trade.slippage_cost == Decimal("1.700000")
+    assert trade.commission == Decimal("1.19")
+    assert trade.net_pnl == Decimal("-23.630000")
+    assert result.ending_equity == Decimal("9976.370000")
+    assert result.net_pnl == Decimal("-23.630000")
+
+
+def test_strategy_receives_only_history_closed_before_next_execution():
+    strategy = OneShotStrategy()
+    BacktestEngine().run(standard_bars(), strategy)
+    assert strategy.seen_lengths == [1, 2]
+
+
+def test_gap_through_stop_fills_at_adverse_bar_open():
+    series = sample_series(
+        bar(0, "1.1000", "1.1010", "1.0995", "1.1000"),
+        bar(1, "1.1001", "1.1005", "1.0995", "1.1002"),
+        bar(2, "1.0985", "1.0990", "1.0980", "1.0988"),
+    )
+    trade = BacktestEngine().run(series, OneShotStrategy()).trades[0]
+    assert trade.exit_reason == "stop_loss"
+    assert trade.exit_mid == Decimal("1.0985")
+
+
+def test_entry_is_skipped_when_next_open_gaps_beyond_stop():
+    series = sample_series(
+        bar(0, "1.1000", "1.1010", "1.0995", "1.1000"),
+        bar(1, "1.0985", "1.0990", "1.0980", "1.0988"),
+        bar(2, "1.0988", "1.0990", "1.0980", "1.0985"),
+    )
+    result = BacktestEngine().run(series, OneShotStrategy())
+    assert result.trades == ()
+
+
+def test_time_exit_uses_bar_close_and_charges_round_turn_costs():
+    config = BacktestConfig(max_hold_bars=1)
+    series = sample_series(
+        bar(0, "1.1000", "1.1010", "1.0995", "1.1000"),
+        bar(1, "1.1001", "1.1005", "1.0995", "1.1002"),
+        bar(2, "1.1002", "1.1005", "1.0995", "1.1003"),
+    )
+    trade = BacktestEngine(config).run(series, OneShotStrategy()).trades[0]
+    assert trade.exit_reason == "time_exit"
+    assert trade.exit_time == START + timedelta(minutes=2)
+
+
+def test_end_of_data_closes_open_position_deterministically():
+    series = sample_series(
+        bar(0, "1.1000", "1.1010", "1.0995", "1.1000"),
+        bar(1, "1.1001", "1.1005", "1.0995", "1.1002"),
+    )
+    trade = BacktestEngine(BacktestConfig(max_hold_bars=10)).run(
+        series, OneShotStrategy()
+    ).trades[0]
+    assert trade.exit_reason == "end_of_data"
+    assert trade.exit_time == START + timedelta(minutes=2)
+
+
+def test_no_signal_baseline_returns_no_trades_and_zero_return():
+    class NoSignal:
+        def signal(self, closed_history):
+            return None
+    result = BacktestEngine().run(standard_bars(), NoSignal())
+    assert result.trades == ()
+    assert result.ending_equity == result.initial_equity
+    assert result.total_return_fraction == 0
+    assert result.win_rate == 0
+
+
+def test_sma_crossover_waits_for_closed_history_lookback():
+    strategy = SmaCrossStrategy(fast_period=2, slow_period=3)
+    bars = tuple(
+        bar(i, "1.1000", "1.1010", "1.0990", "1.1000")
+        for i in range(3)
+    )
+    assert strategy.signal(bars[:3]) is None
+
+
+def test_walk_forward_folds_keep_purge_gap_between_train_and_test():
+    folds = walk_forward_folds(
+        100, train_bars=40, test_bars=20, purge_bars=5, step_bars=20
+    )
+    assert len(folds) == 2
+    assert folds[0].train_end == 40
+    assert folds[0].test_start == 45
+    assert folds[1].train_start == 20
+    assert folds[1].test_start - folds[1].train_end == 5
+
+
+def test_walk_forward_rejects_invalid_sizes():
+    with pytest.raises(ValueError, match="invalid"):
+        walk_forward_folds(100, train_bars=0, test_bars=20, purge_bars=5)
+
+
+def test_backtest_rejects_invalid_cost_configuration():
+    with pytest.raises(ValueError, match="spread_pips"):
+        BacktestEngine(BacktestConfig(spread_pips=Decimal("-1")))
