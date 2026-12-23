@@ -1,13 +1,14 @@
 """Stateful paper-only broker backed by verified market data and event ledger."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Mapping
 from uuid import uuid4
 
-from .config import Settings, load_dotenv
+from .config import Settings
 from .forex import AccountSpec, ConversionRate, InstrumentSpec
 from .ledger import EventLedger
+from .authority import SupervisorApproval, SupervisorApprovalError, SupervisorAuthority
 from .marketdata import (
     BiQuoteProvider, MarketDataError, MarketDataProvider,
     MarketMidProvider, MarketMidSnapshot, TwelveDataMidProvider,
@@ -71,7 +72,8 @@ class PaperBroker:
                  slippage_pips_per_side: str = "0",
                  max_quote_age_seconds: int = 10,
                  primary_provider: MarketDataProvider | None = None,
-                 secondary_provider: MarketMidProvider | None = None):
+                 secondary_provider: MarketMidProvider | None = None,
+                 supervisor_authority: SupervisorAuthority | None = None):
         settings.validate()
         account.validate()
         self.ledger = ledger
@@ -91,6 +93,8 @@ class PaperBroker:
             max_quote_age_seconds=max_quote_age_seconds
         )
         self.secondary_provider = secondary_provider
+        self.supervisor_authority = supervisor_authority
+        self._used_approval_nonces: set[str] = set()
         self._balance = Decimal(str(settings.initial_equity))
         self._positions: dict[str, PaperPosition] = {}
         self._used_proposal_ids: set[str] = set()
@@ -174,6 +178,8 @@ class PaperBroker:
                 self._positions.pop(data["position_id"], None)
                 self._used_proposal_ids.add(data["proposal_id"])
                 self._balance = Decimal(data["balance_after"])
+            elif event["event_type"] == "paper.supervisor_approval_consumed":
+                self._used_approval_nonces.add(data["nonce"])
             elif event["event_type"] == "paper.trading_halted":
                 self._trading_halted = True
             elif event["event_type"] == "paper.account_marked":
@@ -184,9 +190,13 @@ class PaperBroker:
 
     def _secondary(self) -> MarketMidProvider:
         if self.secondary_provider is None:
-            load_dotenv()
             self.secondary_provider = TwelveDataMidProvider.from_env()
         return self.secondary_provider
+
+    def _authority(self) -> SupervisorAuthority:
+        if self.supervisor_authority is None:
+            self.supervisor_authority = SupervisorAuthority.from_env()
+        return self.supervisor_authority
 
     def _primary_quote(self, symbol: str, now: datetime) -> MarketSnapshot:
         try:
@@ -307,12 +317,49 @@ class PaperBroker:
             raise PaperExecutionRejected("paper circuit breaker is latched")
 
     def open_position(self, *, proposal: TradeProposal, instrument: InstrumentSpec,
-                      supervisor_available: bool = True,
+                      approval: SupervisorApproval | None = None,
                       now: datetime | None = None) -> PaperPosition:
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             raise PaperExecutionRejected("broker clock must be timezone-aware")
         self._block_if_halted(proposal.proposal_id, current)
+        if approval is None:
+            self.ledger.append("paper.proposal_rejected", {
+                "proposal_id": proposal.proposal_id,
+                "reason": "supervisor_approval_missing",
+                "timestamp": current.isoformat(),
+            })
+            raise PaperExecutionRejected("supervisor approval is required")
+        try:
+            risk_scale = self._authority().verify(approval, proposal, now=current)
+        except (SupervisorApprovalError, ValueError, TypeError) as exc:
+            self.ledger.append("paper.proposal_rejected", {
+                "proposal_id": proposal.proposal_id,
+                "reason": f"supervisor_approval_invalid:{exc}",
+                "timestamp": current.isoformat(),
+                "reviewer_id": approval.reviewer_id,
+            })
+            raise PaperExecutionRejected(f"supervisor approval invalid: {exc}") from exc
+        if approval.nonce in self._used_approval_nonces:
+            self.ledger.append("paper.proposal_rejected", {
+                "proposal_id": proposal.proposal_id,
+                "reason": "supervisor_approval_replay",
+                "timestamp": current.isoformat(),
+                "reviewer_id": approval.reviewer_id,
+            })
+            raise PaperExecutionRejected("supervisor approval replay rejected")
+        self.ledger.append("paper.supervisor_approval_consumed", {
+            "proposal_id": proposal.proposal_id,
+            "agent_id": proposal.agent_id,
+            "reviewer_id": approval.reviewer_id,
+            "nonce": approval.nonce,
+            "proposal_fingerprint": approval.proposal_fingerprint,
+            "risk_scale": str(risk_scale),
+            "timestamp": current.isoformat(),
+        })
+        self._used_approval_nonces.add(approval.nonce)
+        effective_quantity = Decimal(str(proposal.quantity)) * risk_scale
+        effective_proposal = replace(proposal, quantity=float(effective_quantity))
         if proposal.proposal_id in self._used_proposal_ids:
             self.ledger.append("paper.proposal_rejected", {
                 "proposal_id": proposal.proposal_id,
@@ -339,7 +386,7 @@ class PaperBroker:
             raise
 
         decision = self.policy.evaluate_forex(
-            proposal, snapshot, instrument, self.account,
+            effective_proposal, snapshot, instrument, self.account,
             equity=float(metrics.equity),
             current_open_risk=float(metrics.open_risk_fraction),
             daily_loss=float(metrics.daily_loss_fraction),
@@ -348,7 +395,7 @@ class PaperBroker:
             secondary_mid=secondary_mid,
             slippage_pips_per_side=str(self.slippage),
             commission_per_lot_round_turn_account=str(self.commission),
-            supervisor_available=supervisor_available,
+            supervisor_available=True,
         )
         if not decision.approved:
             self.ledger.append("paper.proposal_rejected", {
@@ -377,7 +424,7 @@ class PaperBroker:
             snapshot=snapshot, instrument=instrument, side=proposal.side,
             slippage_pips_per_side=self.slippage, now=current,
         )
-        lots = Decimal(str(proposal.quantity))
+        lots = Decimal(str(effective_proposal.quantity))
         entry_commission = self.execution.commission_per_fill(
             lots=lots, commission_per_lot_round_turn_account=self.commission
         )
@@ -414,6 +461,11 @@ class PaperBroker:
             "conversion_timestamp": conversion.timestamp.isoformat() if conversion else None,
             "agent_id": proposal.agent_id,
             "proposal_entry": str(proposal.entry),
+            "proposal_quantity": str(proposal.quantity),
+            "approved_quantity": str(effective_proposal.quantity),
+            "approval_reviewer_id": approval.reviewer_id,
+            "approval_risk_scale": str(risk_scale),
+            "approval_nonce": approval.nonce,
             "proposal_created_at": proposal.created_at.isoformat(),
             "policy_equity": str(metrics.equity),
             "policy_open_risk_fraction": str(metrics.open_risk_fraction),
