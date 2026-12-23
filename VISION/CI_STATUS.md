@@ -1,11 +1,11 @@
 # CI status
 
 ## Latest verified run
-- GitHub Actions run 518.
-- Python 3.10: PASS — 179 tests passed.
-- Python 3.12: PASS — 179 tests passed.
-- Validated code commit: 0dbf8b8001a2753e0750984b10ede776409a3b43.
-- Includes strict historical CSV ingestion and the no-lookahead backtest engine with realistic cost and stop-gap modelling.
+- GitHub Actions run 527.
+- Python 3.10: PASS — 180 tests passed.
+- Python 3.12: PASS — 180 tests passed.
+- Validated code commit: a2d80db5424e7299ecd796b03494878890ea3c22.
+- Includes offline CSV candle ingestion, the no-lookahead backtester and its research-only CLI, alongside supervisor and paper-risk controls.
 
 ## Regressions found and corrected
 - Broker default verifier was loading the signing key; corrected to use the remote verifier client.
@@ -18,4 +18,4 @@
 - Backtest signals are generated only from closed history and execute at the next bar open; spread, slippage, commission and gap-through stops are modelled.
 
 ## Scope of verification
-The 179 tests cover configuration, Forex risk, policy, market-data parsing/divergence, ledger integrity, paper fills, broker persistence/replay, circuit-breaker latching, signed approvals, remote supervisor authentication, agent probation/quarantine/recovery, outcome reporting and idempotent retry, account-risk reconstruction, cost-aware risk checks, historical candle parsing, no-lookahead visibility, data-gap reporting, backtest fills/costs/stops, walk-forward split boundaries, loopback/TLS constraints and CLI commands. They do not prove live provider availability, network reachability from the intended deployment environment, long-duration paper performance, or profitability.
+The 180 tests cover configuration, Forex risk, policy, market-data parsing/divergence, ledger integrity, paper fills, broker persistence/replay, circuit-breaker latching, signed approvals, remote supervisor authentication, agent probation/quarantine/recovery, outcome reporting and idempotent retry, account-risk reconstruction, cost-aware risk checks, historical candle parsing, no-lookahead visibility, data-gap reporting, backtest fills/costs/stops, walk-forward split boundaries, loopback/TLS constraints and CLI commands. They do not prove live provider availability, network reachability from the intended deployment environment, long-duration paper performance, or profitability.
