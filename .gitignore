@@ -8,3 +8,4 @@ __pycache__/
 *.sqlite3-wal
 data/
 reports/
+\n.env.supervisor\n.env.supervisor.*\n!.env.supervisor.example\n
