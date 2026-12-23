@@ -22,7 +22,7 @@ def bar(minute, opened, high, low, closed):
 
 
 def sample_series(*bars):
-    return CandleSeries("EURUSD", "M1", tuple(bars), "synthetic-test")
+    return CandleSeries("EURUSD", "M1", tuple(bars), "synthetic-test", price_type="mid")
 
 
 class OneShotStrategy:
