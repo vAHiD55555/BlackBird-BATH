@@ -43,6 +43,6 @@ The latest CI run is recorded in [CI_STATUS.md](CI_STATUS.md). Tests cover signe
 
 ## Next steps
 1. Add automatic retry/reconciliation for broker outcome reports retained as pending events.
-2. Add deterministic account-level review against equity, exposure, drawdown and circuit-breaker state before signing each proposal.
+2. Extend account-level review to cross-currency conversion, margin/leverage, financing and multi-account exposure.
 3. Add a formal LIMITED-state transition and policy based on independently evaluated strategy evidence.
 4. Add model-assisted review only after deterministic governance is complete; model output must never sign or bypass policy.
