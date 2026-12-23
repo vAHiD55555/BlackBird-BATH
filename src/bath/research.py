@@ -445,6 +445,22 @@ class WalkForwardReport:
         )
 
     @property
+    def total_gross_pnl(self) -> Decimal:
+        return sum((item.result.gross_pnl for item in self.folds), Decimal("0"))
+
+    @property
+    def total_spread_cost(self) -> Decimal:
+        return sum((item.result.spread_cost for item in self.folds), Decimal("0"))
+
+    @property
+    def total_slippage_cost(self) -> Decimal:
+        return sum((item.result.slippage_cost for item in self.folds), Decimal("0"))
+
+    @property
+    def total_commission(self) -> Decimal:
+        return sum((item.result.commission for item in self.folds), Decimal("0"))
+
+    @property
     def profitable_folds(self) -> int:
         return sum(1 for item in self.folds if item.result.net_pnl > 0)
 
