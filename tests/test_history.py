@@ -38,7 +38,7 @@ def test_strategy_view_never_exposes_unclosed_candle(tmp_path):
         path, symbol="EURUSD", timeframe="M1", now=NOW
     )
     visible = series.visible_at(
-        datetime(2026, 12, 23, 11, 57, tzinfo=timezone.utc)
+        datetime(2026, 12, 23, 11, 56, 59, tzinfo=timezone.utc)
     )
     assert len(visible) == 1
     assert visible[0].open_time.minute == 55
