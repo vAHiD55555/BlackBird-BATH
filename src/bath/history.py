@@ -78,8 +78,9 @@ class CandleSeries:
             candle.validate()
             if candle.symbol != self.symbol or candle.timeframe != self.timeframe:
                 raise ValueError("candle series contains mixed instruments or timeframes")
-            if previous is not None and candle.open_time <= previous:
-                raise ValueError("candles must be strictly ordered with no duplicates")
+            if previous is not None and candle.open_time < previous + timedelta(
+                    seconds=TIMEFRAME_SECONDS[self.timeframe]):
+                raise ValueError("candle intervals must be ordered and non-overlapping")
             previous = candle.open_time
 
     @property
@@ -140,9 +141,9 @@ class CsvCandleProvider:
                     timestamp_text = str(row["timestamp"]).strip()
                     if timestamp_text.endswith("Z"):
                         timestamp_text = timestamp_text[:-1] + "+00:00"
-                    if timestamp_text.isdigit() and len(timestamp_text) >= 10:
+                    if timestamp_text.isdigit() and len(timestamp_text) >= 9:
                         epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
-                        if len(timestamp_text) >= 13:
+                        if len(timestamp_text) >= 12:
                             opened_at = epoch + timedelta(milliseconds=int(timestamp_text))
                         else:
                             opened_at = epoch + timedelta(seconds=int(timestamp_text))
@@ -248,7 +249,7 @@ class DukascopyTickCsvProvider:
                 row = {str(key).strip().lower(): value for key, value in raw.items() if key}
                 try:
                     timestamp_text = str(row["timestamp"]).strip()
-                    if timestamp_text.isdigit() and len(timestamp_text) >= 13:
+                    if timestamp_text.isdigit() and len(timestamp_text) >= 12:
                         tick_time = epoch + timedelta(milliseconds=int(timestamp_text))
                     else:
                         tick_time = datetime.fromisoformat(
