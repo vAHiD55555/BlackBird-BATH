@@ -195,3 +195,30 @@ def test_dukascopy_tick_provider_excludes_incomplete_current_bar(tmp_path):
         DukascopyTickCsvProvider().load_candles(
             path, symbol="EURUSD", timeframe="M1", now=NOW
         )
+
+
+def test_csv_provider_rejects_overlapping_candle_intervals(tmp_path):
+    path = write_csv(tmp_path, [
+        "2026-12-23T11:55:00Z,1.1000,1.1010,1.0990,1.1005,100",
+        "2026-12-23T11:55:30Z,1.1005,1.1020,1.1000,1.1015,120",
+    ])
+    with pytest.raises(ValueError, match="non-overlapping"):
+        CsvCandleProvider().load(
+            path, symbol="EURUSD", timeframe="M1", now=NOW
+        )
+
+
+@pytest.mark.parametrize("timestamps", [
+    ("946684800", "946684860"),
+    ("946684800000", "946684860000"),
+])
+def test_csv_provider_parses_early_unix_seconds_and_milliseconds(tmp_path, timestamps):
+    path = write_csv(tmp_path, [
+        f"{timestamps[0]},1.1000,1.1010,1.0990,1.1005,100",
+        f"{timestamps[1]},1.1005,1.1020,1.1000,1.1015,120",
+    ])
+    series = CsvCandleProvider().load(
+        path, symbol="EURUSD", timeframe="M1", now=NOW
+    )
+    assert len(series.candles) == 2
+    assert series.candles[0].open_time == datetime(2000, 1, 1, tzinfo=timezone.utc)
