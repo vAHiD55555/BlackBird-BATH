@@ -95,6 +95,8 @@ class BiQuoteProvider:
             raise MarketDataError("provider quote exceeds local freshness limit")
         timestamp = self._parse_timestamp(payload.get("timestamp"))
         current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            raise MarketDataError("local validation time must be timezone-aware")
         age = (current.astimezone(timezone.utc) - timestamp).total_seconds()
         if age < 0:
             raise MarketDataError("future-dated provider quote rejected")
