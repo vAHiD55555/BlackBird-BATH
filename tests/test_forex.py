@@ -165,3 +165,27 @@ def test_invalid_conversion_spread_rejected():
             snapshot=quote("EURJPY", "160.00", "160.02"), side=Side.BUY,
             stop_loss="159.90", lots="0.10", conversion=conversion, now=NOW,
         )
+
+
+def test_instrument_rejects_symbol_currency_mismatch():
+    bad = InstrumentSpec(
+        "EURUSD", "EUR", "EUR",
+        Decimal("100000"), Decimal("0.0001"), Decimal("0.00001"),
+        Decimal("0.01"), Decimal("0.01"),
+    )
+    with pytest.raises(ValueError, match="base and quote"):
+        bad.validate()
+
+
+def test_inverse_conversion_zero_bid_is_rejected_without_division_error():
+    conversion = ConversionRate(
+        "USD", "JPY", Decimal("0"), Decimal("0.01"), NOW, "fx-feed"
+    )
+    with pytest.raises(ValueError, match="conversion bid/ask"):
+        ForexRiskCalculator().calculate(
+            instrument=instrument("EURJPY", "JPY"),
+            account=AccountSpec("USD"),
+            snapshot=quote("EURJPY", "160.000", "160.010"),
+            side=Side.BUY, stop_loss="159.900", lots="0.10",
+            conversion=conversion, now=NOW,
+        )
