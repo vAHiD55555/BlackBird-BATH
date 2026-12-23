@@ -43,6 +43,11 @@ Optional two-source check (requires a Twelve Data API key in local .env):
 bath marketdata-verify EURUSD 0.0001
 ```
 
+Validate an offline historical CSV dataset (timestamp,open,high,low,close; optional volume):
+```bash
+bath history-check EURUSD --csv ./EURUSD_H1.csv --timeframe H1
+```
+
 If editable installation is inconvenient:
 ```bash
 PYTHONPATH=src python -m bath.cli health
