@@ -69,9 +69,18 @@ def test_backtest_executes_signal_on_next_bar_and_models_all_costs():
 
 
 def test_strategy_receives_only_history_closed_before_next_execution():
-    strategy = OneShotStrategy()
+    class RecordingNoSignal:
+        def __init__(self):
+            self.histories = []
+        def signal(self, closed_history):
+            self.histories.append(tuple(closed_history))
+            return None
+
+    strategy = RecordingNoSignal()
     BacktestEngine().run(standard_bars(), strategy)
-    assert strategy.seen_lengths == [1, 2]
+    assert [len(history) for history in strategy.histories] == [1, 2]
+    assert strategy.histories[0][-1].open_time == START
+    assert strategy.histories[1][-1].open_time == START + timedelta(minutes=1)
 
 
 def test_gap_through_stop_fills_at_adverse_bar_open():
