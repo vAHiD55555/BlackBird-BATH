@@ -39,7 +39,7 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - Decimal-based Forex contract risk calculation with explicit instrument/account metadata.
 - BUY/SELL executable quote handling, pip/tick/lot-step validation, conservative currency conversion, slippage and account-currency commission.
 - Deterministic Forex policy integration and fail-closed legacy policy path.
-- Provider-neutral market-data protocol and strict BiQuote REST adapter candidate.
+- Provider-neutral market-data protocol, strict BiQuote REST adapter candidate, and optional Twelve Data mid-price cross-check.\n- Deterministic divergence gate requires independent sources before Forex policy approval.
 - Read-only market-data connectivity check.
 - SQLite immutable, hash-chained event ledger with tamper detection and append lockout.
 - Unit tests and GitHub Actions matrix for Python 3.10 and 3.12.
