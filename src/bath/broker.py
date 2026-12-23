@@ -403,23 +403,35 @@ class PaperBroker:
             raise PaperExecutionRejected("broker clock must be timezone-aware")
         self._block_if_halted(proposal.proposal_id, current)
         if proposal.proposal_id in self._used_proposal_ids:
-            self.ledger.append("paper.proposal_rejected", {
+            event_id = self.ledger.append("paper.proposal_rejected", {
                 "proposal_id": proposal.proposal_id,
+                "agent_id": proposal.agent_id,
                 "reason": "proposal_id already consumed",
                 "timestamp": current.isoformat(),
+                "supervisor_outcome": {
+                    "success": False, "critical": False,
+                    "reason": "duplicate proposal ID",
+                },
             })
             self._report_supervisor_outcome(
-                proposal.agent_id, success=False, reason="duplicate proposal ID"
+                proposal.agent_id, success=False, reason="duplicate proposal ID",
+                report_id=event_id,
             )
             raise PaperExecutionRejected("proposal_id already consumed")
         if approval is None:
-            self.ledger.append("paper.proposal_rejected", {
+            event_id = self.ledger.append("paper.proposal_rejected", {
                 "proposal_id": proposal.proposal_id,
+                "agent_id": proposal.agent_id,
                 "reason": "supervisor_approval_missing",
                 "timestamp": current.isoformat(),
+                "supervisor_outcome": {
+                    "success": False, "critical": False,
+                    "reason": "supervisor approval missing",
+                },
             })
             self._report_supervisor_outcome(
-                proposal.agent_id, success=False, reason="supervisor approval missing"
+                proposal.agent_id, success=False, reason="supervisor approval missing",
+                report_id=event_id,
             )
             raise PaperExecutionRejected("supervisor approval is required")
         try:
@@ -436,27 +448,37 @@ class PaperBroker:
                 "independent supervisor unavailable; proposal not executed"
             ) from exc
         except (SupervisorApprovalError, ValueError, TypeError) as exc:
-            self.ledger.append("paper.proposal_rejected", {
+            reason = f"supervisor approval invalid: {exc}"
+            event_id = self.ledger.append("paper.proposal_rejected", {
                 "proposal_id": proposal.proposal_id,
+                "agent_id": proposal.agent_id,
                 "reason": f"supervisor_approval_invalid:{exc}",
                 "timestamp": current.isoformat(),
                 "reviewer_id": approval.reviewer_id,
+                "supervisor_outcome": {
+                    "success": False, "critical": True, "reason": reason,
+                },
             })
             self._report_supervisor_outcome(
                 proposal.agent_id, success=False, critical=True,
-                reason=f"supervisor approval invalid: {exc}",
+                reason=reason, report_id=event_id,
             )
             raise PaperExecutionRejected(f"supervisor approval invalid: {exc}") from exc
         if approval.nonce in self._used_approval_nonces:
-            self.ledger.append("paper.proposal_rejected", {
+            reason = "supervisor approval replay rejected"
+            event_id = self.ledger.append("paper.proposal_rejected", {
                 "proposal_id": proposal.proposal_id,
+                "agent_id": proposal.agent_id,
                 "reason": "supervisor_approval_replay",
                 "timestamp": current.isoformat(),
                 "reviewer_id": approval.reviewer_id,
+                "supervisor_outcome": {
+                    "success": False, "critical": True, "reason": reason,
+                },
             })
             self._report_supervisor_outcome(
                 proposal.agent_id, success=False, critical=True,
-                reason="supervisor approval replay rejected",
+                reason=reason, report_id=event_id,
             )
             raise PaperExecutionRejected("supervisor approval replay rejected")
         self.ledger.append("paper.supervisor_approval_consumed", {
@@ -529,10 +551,15 @@ class PaperBroker:
             now=current,
         )
         if not decision.approved:
-            self.ledger.append("paper.proposal_rejected", {
+            event_id = self.ledger.append("paper.proposal_rejected", {
                 "proposal_id": proposal.proposal_id,
+                "agent_id": proposal.agent_id,
                 "symbol": proposal.symbol,
                 "reason": decision.reason,
+                "supervisor_outcome": {
+                    "success": False, "critical": False,
+                    "reason": decision.reason,
+                },
                 "timestamp": current.isoformat(),
                 "primary_source": snapshot.source,
                 "primary_bid": str(snapshot.bid),
@@ -550,7 +577,8 @@ class PaperBroker:
                 "proposal_created_at": proposal.created_at.isoformat(),
             })
             self._report_supervisor_outcome(
-                proposal.agent_id, success=False, reason=decision.reason
+                proposal.agent_id, success=False, reason=decision.reason,
+                report_id=event_id,
             )
             raise PaperExecutionRejected(decision.reason)
 
