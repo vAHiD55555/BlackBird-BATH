@@ -55,13 +55,13 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - BiQuote bid/ask adapter candidate and Twelve Data 1-minute mid-price cross-check.
 - Data freshness, timestamp alignment and divergence gate.
 - SQLite immutable SHA-256 hash-chained event ledger with tamper detection and append lockout.
-- Deterministic paper fill model for market entry/exit, gap-aware stops and PnL.
+- Deterministic paper fill model for market entry/exit, gap-aware stops and PnL; default costs are $7/lot round-turn commission and 0.5 pip slippage per side, configurable through `.env`.
 - Stateful paper broker with event replay, account balance/equity, open positions, mark-to-market, daily loss, drawdown, stop monitoring and audited rejections.
 - Signed, expiring, single-use supervisor approvals with proposal fingerprinting and optional risk scaling.
 - Separate loopback supervisor process: broker has no signing key; per-agent bearer token authenticates review requests.
 - Deterministic supervisor gate checks agent identity, symbol allowlist and proposal freshness; approvals are signed by the supervisor process.
 - Persistent agent governance ledger with ACTIVE/PROBATION/QUARANTINED/DISABLED transitions and reviewed recovery; probation reduces approved size.
-- Independent supervisor account-risk preflight against the broker ledger, including fresh open-position marks, per-trade/aggregate risk, daily loss, drawdown and circuit-breaker state.
+- Independent supervisor account-risk preflight against the broker ledger, including fresh open-position marks, per-trade/aggregate risk, spread/slippage/commission buffers, daily loss, drawdown and circuit-breaker state.
 - Read-only market-data check and verification CLI commands.
 
 ## Not implemented yet
