@@ -99,6 +99,7 @@ def main():
     parser.add_argument("pip_size", nargs="?")
     parser.add_argument("--csv", dest="csv_path")
     parser.add_argument("--timeframe", default="H1")
+    parser.add_argument("--price-type", choices=["unknown", "mid", "bid", "ask"], default="unknown")
     parser.add_argument("--fast", type=int, default=5)
     parser.add_argument("--slow", type=int, default=20)
     parser.add_argument("--stop-pips", default="20")
@@ -132,7 +133,8 @@ def main():
             parser.error("backtest requires SYMBOL and --csv PATH")
         try:
             series = CsvCandleProvider().load(
-                args.csv_path, symbol=args.symbol, timeframe=args.timeframe
+                args.csv_path, symbol=args.symbol, timeframe=args.timeframe,
+                price_type=args.price_type,
             )
             strategy = SmaCrossStrategy(
                 fast_period=args.fast,
@@ -160,6 +162,7 @@ def main():
             "strategy": result.strategy,
             "symbol": series.symbol,
             "timeframe": series.timeframe,
+            "price_type": series.price_type,
             "bar_count": len(series.candles),
             "gap_count": series.gap_count,
             "trade_count": len(result.trades),
@@ -196,6 +199,7 @@ def main():
             "status": "ok",
             "symbol": series.symbol,
             "timeframe": series.timeframe,
+            "price_type": series.price_type,
             "candle_count": len(series.candles),
             "gap_count": series.gap_count,
             "first_open_time": series.candles[0].open_time.isoformat(),
