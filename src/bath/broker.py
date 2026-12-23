@@ -12,7 +12,7 @@ from .config import Settings, load_dotenv
 from .forex import AccountSpec, ConversionRate, InstrumentSpec
 from .ledger import EventLedger
 from .authority import (
-    SupervisorApproval, SupervisorApprovalClient, SupervisorApprovalError,
+    SupervisorApproval, SupervisorApprovalClient, SupervisorApprovalError, SupervisorUnavailableError,
     SupervisorAuthority,
 )
 from .marketdata import (
@@ -422,6 +422,17 @@ class PaperBroker:
             raise PaperExecutionRejected("supervisor approval is required")
         try:
             risk_scale = self._authority().verify(approval, proposal, now=current)
+        except SupervisorUnavailableError as exc:
+            self.ledger.append("paper.proposal_rejected", {
+                "proposal_id": proposal.proposal_id,
+                "reason": "supervisor_unavailable",
+                "detail": str(exc),
+                "timestamp": current.isoformat(),
+                "agent_id": proposal.agent_id,
+            })
+            raise PaperExecutionRejected(
+                "independent supervisor unavailable; proposal not executed"
+            ) from exc
         except (SupervisorApprovalError, ValueError, TypeError) as exc:
             self.ledger.append("paper.proposal_rejected", {
                 "proposal_id": proposal.proposal_id,
