@@ -4,8 +4,10 @@ import sqlite3
 from pathlib import Path
 
 from .config import Settings, load_dotenv
-from .authority import SupervisorAuthority
+from .authority import SupervisorAuthority, SupervisorApprovalClient
 from .supervisor import serve as serve_supervisor
+from .ledger import EventLedger
+from .broker import sync_pending_supervisor_outcomes
 from .marketdata import (
     BiQuoteProvider, DataQualityGate, MarketDataError, TwelveDataMidProvider,
 )
@@ -56,10 +58,39 @@ def marketdata_verify(symbol: str, pip_size: str) -> dict:
     }
 
 
+
+def supervisor_sync(settings: Settings) -> dict:
+    load_dotenv()
+    ledger = EventLedger(settings.db_path)
+    if not ledger.verify_integrity():
+        raise RuntimeError("paper event ledger integrity failure")
+    pending = [
+        event for event in ledger.read_all()
+        if event["event_type"] == "paper.supervisor_outcome_pending"
+    ]
+    if not pending:
+        return {"status": "ok", "synced": 0, "pending": 0}
+    client = SupervisorApprovalClient.from_env()
+    synced = sync_pending_supervisor_outcomes(ledger, client)
+    events = ledger.read_all()
+    reported_ids = {
+        event["payload"].get("report_id")
+        for event in events
+        if event["event_type"] == "paper.supervisor_outcome_reported"
+    }
+    remaining = sum(
+        1 for event in events
+        if event["event_type"] == "paper.supervisor_outcome_pending"
+        and (event["payload"].get("report_id") or event["event_id"]) not in reported_ids
+    )
+    return {"status": "ok" if remaining == 0 else "pending",
+            "synced": synced, "pending": remaining}
+
+
 def main():
     parser = argparse.ArgumentParser(prog="bath")
     parser.add_argument(
-        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "generate-agent-token", "generate-broker-token", "supervisor-serve"]
+        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "generate-agent-token", "generate-broker-token", "supervisor-serve", "supervisor-sync"]
     )
     parser.add_argument("symbol", nargs="?")
     parser.add_argument("pip_size", nargs="?")
