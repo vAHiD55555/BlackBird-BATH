@@ -13,7 +13,7 @@ def test_forex_policy_uses_contract_aware_risk_and_blocks_over_limit():
     proposal = TradeProposal("p1", "trader-a", "EURUSD", Side.BUY,
                              1.1001, 1.0990, 0.10, now)
     decision = PolicyEngine(Settings()).evaluate_forex(
-        proposal, quote, InstrumentSpec("EURUSD", "EUR", "USD"),
+        proposal, quote, InstrumentSpec("EURUSD", "EUR", "USD", Decimal("100000"), Decimal("0.0001"), Decimal("0.00001"), Decimal("0.01"), Decimal("0.01")),
         AccountSpec("USD"), equity=10_000,
         slippage_pips_per_side="0.5",
         commission_per_lot_round_turn="7",
@@ -28,7 +28,7 @@ def test_forex_policy_requires_conversion_when_account_currency_differs():
     proposal = TradeProposal("p2", "trader-a", "EURJPY", Side.BUY,
                              160.01, 159.90, 0.10, now)
     decision = PolicyEngine(Settings()).evaluate_forex(
-        proposal, quote, InstrumentSpec("EURJPY", "EUR", "JPY"),
+        proposal, quote, InstrumentSpec("EURJPY", "EUR", "JPY", Decimal("100000"), Decimal("0.01"), Decimal("0.001"), Decimal("0.01"), Decimal("0.01")),
         AccountSpec("USD"), equity=10_000,
     )
     assert not decision.approved
