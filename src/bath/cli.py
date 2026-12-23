@@ -59,12 +59,12 @@ def marketdata_verify(symbol: str, pip_size: str) -> dict:
 def main():
     parser = argparse.ArgumentParser(prog="bath")
     parser.add_argument(
-        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "generate-agent-token", "supervisor-serve"]
+        "command", choices=["health", "marketdata-check", "marketdata-verify", "generate-supervisor-key", "generate-agent-token", "generate-broker-token", "supervisor-serve"]
     )
     parser.add_argument("symbol", nargs="?")
     parser.add_argument("pip_size", nargs="?")
     args = parser.parse_args()
-    if args.command in {"generate-supervisor-key", "generate-agent-token"}:
+    if args.command in {"generate-supervisor-key", "generate-agent-token", "generate-broker-token"}:
         print(SupervisorAuthority.generate_secret())
         return
     if args.command == "health":
