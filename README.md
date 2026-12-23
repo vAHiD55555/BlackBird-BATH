@@ -67,6 +67,7 @@ PYTHONPATH=src python -m bath.cli marketdata-check EURUSD
 - Idempotent supervisor outcome reporting with stable report IDs; pending broker reports can be retried through `PaperBroker.sync_pending_supervisor_outcomes()` or `bath supervisor-sync`.
 - Independent supervisor account-risk preflight against the broker ledger, including fresh open-position marks, per-trade/aggregate risk, spread/slippage/commission buffers, daily loss, drawdown and circuit-breaker state.
 - Read-only market-data check and verification CLI commands.
+- Strict offline CSV Forex candle ingestion with UTC timestamps, OHLC validation, duplicate/future/incomplete-bar rejection, gap reporting and closed-bar-only strategy visibility.
 
 ## Not implemented yet
 - Live provider reachability/quality validation from the intended Android/Termux or hosting environment.
