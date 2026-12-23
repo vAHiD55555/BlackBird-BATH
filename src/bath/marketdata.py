@@ -226,7 +226,7 @@ class TwelveDataMidProvider:
         if not isinstance(item, dict):
             raise MarketDataError("Twelve Data candle is malformed")
         try:
-            mid = Decimal(str(item["close"]))
+            mid = dec(item["close"], "Twelve Data mid price")
         except (KeyError, ValueError, TypeError) as exc:
             raise MarketDataError("Twelve Data mid price missing or invalid") from exc
         if not mid.is_finite() or mid <= 0:
@@ -295,7 +295,8 @@ class DataQualityGate:
         if skew > self.max_timestamp_skew_seconds:
             raise MarketDataError("market data timestamps are not aligned")
         secondary_mid = dec(secondary.mid, "secondary_mid")
-        if secondary_mid <= 0 or not secondary.source.strip():
+        if (secondary_mid <= 0 or not isinstance(secondary.source, str)
+                or not secondary.source.strip()):
             raise MarketDataError("secondary market data is invalid")
         primary_mid = (Decimal(str(primary.bid)) + Decimal(str(primary.ask))) / Decimal("2")
         divergence = abs(primary_mid - secondary_mid) / pip
