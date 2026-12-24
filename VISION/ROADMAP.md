@@ -11,10 +11,12 @@ Version 1 remains **paper-only**. Do not add a live broker, live order route, or
 - Latest code test baseline: 222 tests passed on Python 3.10 and 3.12 at commit `df947e7b3bd94ae114e22cf30d90eeef2544badb`; the subsequent test-only commit `cb4b59e315abb97a988c29a6e37efd20623e5438` also passed the same 222-test suite.
 - Subsequent commits extend the history-store compatibility migration; verify CI again before treating that newer head as tested.
 - Detailed evidence: [CI_STATUS.md](CI_STATUS.md).
+- Economic constraints, capital arithmetic, risk doctrine and model-governance rules: [ECONOMIC_REALITY.md](ECONOMIC_REALITY.md).
 
 ## Next work, in priority order
 
 ### P0 — Preserve trustworthy data and recoverability
+0. Keep trading classified as research until a positive, robust net edge is demonstrated; do not treat it as near-term household income. Follow [ECONOMIC_REALITY.md](ECONOMIC_REALITY.md).
 1. Verify the newest CI run after the legacy history-store migration.
 2. Add a regression test for source-event outbox recovery under an interrupted broker process and verify supervisor idempotency end-to-end.
 3. Validate schema migration against a real pre-upgrade SQLite file and verify that old datasets remain readable without weakening hash checks.
@@ -29,6 +31,7 @@ Version 1 remains **paper-only**. Do not add a live broker, live order route, or
 5. Add per-symbol error and stale-data tests for stop monitoring and mark-to-market.
 
 ### P2 — Prove or reject strategy edge
+0. Apply the economic feasibility and evidence hierarchy in [ECONOMIC_REALITY.md](ECONOMIC_REALITY.md); never set a monthly profit quota.
 1. Keep the SMA crossover as a baseline only.
 2. Implement nested walk-forward parameter selection using training-only data and non-overlapping purged test windows.
 3. Reserve an untouched final out-of-sample segment; do not use it for tuning.
