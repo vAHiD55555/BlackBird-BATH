@@ -1,10 +1,10 @@
 # CI status
 
 ## Latest verified run
-- GitHub Actions push run 51433683484 and pull-request run 51433691557.
-- Validated implementation commit: `df947e7b3bd94ae114e22cf30d90eeef2544badb`; follow-up test/documentation commits also passed.
+- GitHub Actions pull-request run 51433966451.
+- Validated branch head: `8eff705d8a0485b799f9da7a206caaded5c50c38`.
 - Python 3.10: PASS — 222 tests passed.
-- Python 3.12: PASS — 220 tests passed.
+- Python 3.12: PASS — 222 tests passed.
 - No live execution path is included or enabled.
 
 ## Correctness and safety regressions addressed
@@ -34,7 +34,7 @@
 - Cross-currency account risk in the independent supervisor, margin/leverage, financing and rollover remain incomplete.
 - The current walk-forward CLI evaluates a fixed SMA baseline across purged, non-overlapping test windows. Nested parameter optimization, portfolio-level evaluation and untouched final out-of-sample validation remain outstanding.
 - Automatic supervisor-sync scheduling, full LIMITED-state operations, model gateway and dashboard remain outstanding.
-- 220 passing tests establish code-level regression coverage only. They do not prove provider availability, operational reliability, strategy edge or profitability.
+- 222 passing tests establish code-level regression coverage only. They do not prove provider availability, operational reliability, strategy edge or profitability.
 
 ## Scope of verification
 The suite covers configuration, Forex contract risk, policy, market-data parsing/divergence, ledger integrity, paper fills, broker persistence/replay, circuit-breaker latching, signed and remote supervisor approvals, agent probation/quarantine/recovery, idempotent outcomes, account-risk reconstruction, historical candle parsing, epoch timestamps, tick aggregation, immutable history storage, source/spread provenance, hash/metadata tamper detection, reproducible dataset-ID backtests, no-lookahead visibility, variable-spread fills/costs/stops, purged walk-forward windows, concurrency controls and CLI commands.
