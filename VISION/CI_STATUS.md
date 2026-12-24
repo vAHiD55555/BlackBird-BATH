@@ -1,8 +1,8 @@
 # CI status
 
 ## Latest verified run
-- GitHub Actions pull-request run 51433966451.
-- Validated branch head: `8eff705d8a0485b799f9da7a206caaded5c50c38`.
+- GitHub Actions push run 51491114721 and pull-request run 51491119057.
+- Validated branch head: `5f560569d25daae9a37cba58e8146800f0d75ccb`.
 - Python 3.10: PASS — 222 tests passed.
 - Python 3.12: PASS — 222 tests passed.
 - No live execution path is included or enabled.
