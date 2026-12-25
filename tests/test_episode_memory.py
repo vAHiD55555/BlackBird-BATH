@@ -165,3 +165,16 @@ def test_context_digest_is_canonical_and_rejects_nonfinite_values():
     )
     with pytest.raises(EpisodeMemoryError, match="finite JSON"):
         context_digest({"indicator": float("nan")})
+
+
+
+def test_future_dated_outcome_is_rejected(tmp_path):
+    store, ledger = memory(tmp_path)
+    forecast(store)
+    with pytest.raises(EpisodeMemoryError, match="future-dated"):
+        store.record_outcome(
+            episode_id="ep-001",
+            net_pnl_after_costs="1",
+            observed_at=datetime.now(timezone.utc) + timedelta(days=1),
+        )
+    assert len(ledger.read_all()) == 1
