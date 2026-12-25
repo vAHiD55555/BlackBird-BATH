@@ -150,6 +150,8 @@ class EventLedger:
         """
         if not isinstance(event_type, str) or not event_type.strip():
             raise ValueError("event_type is required")
+        if ":" in event_type:
+            raise ValueError("event_type cannot contain ':'")
         if not isinstance(idempotency_key, str) or not idempotency_key.strip():
             raise ValueError("idempotency_key is required")
         if not isinstance(payload, dict):
