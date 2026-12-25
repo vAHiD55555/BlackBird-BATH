@@ -119,6 +119,8 @@ class EpisodeMemory:
         if not pnl.is_finite():
             raise EpisodeMemoryError("net_pnl_after_costs must be finite")
         timestamp = _aware_timestamp(observed_at, "observed_at")
+        if (timestamp - datetime.now(timezone.utc)).total_seconds() > 2:
+            raise EpisodeMemoryError("observed_at cannot be future-dated")
         metrics_json = _bounded_object(
             {} if metrics is None else metrics, field="metrics", limit=_MAX_METRICS_BYTES
         )
