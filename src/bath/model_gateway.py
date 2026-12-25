@@ -5,7 +5,7 @@ database, filesystem, or device-control capability. All returned data is
 untrusted and must pass deterministic policy and independent supervision.
 """
 from dataclasses import dataclass
-from datetime import timezone
+from datetime import timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import json
 import os
@@ -61,6 +61,7 @@ class ModelGatewayConfig:
     timeout_seconds: float = 20.0
     max_tokens: int = 400
     allowed_symbols: tuple[str, ...] = ("EURUSD", "GBPUSD")
+    max_snapshot_age_seconds: float = 120.0
 
     def validate(self) -> None:
         from urllib.parse import urlparse
@@ -77,6 +78,8 @@ class ModelGatewayConfig:
             raise ValueError("model API key and model name are required")
         if not 1 <= self.timeout_seconds <= 120:
             raise ValueError("model timeout must be between 1 and 120 seconds")
+        if not 1 <= self.max_snapshot_age_seconds <= 3600:
+            raise ValueError("maximum snapshot age must be between 1 and 3600 seconds")
         if not 64 <= self.max_tokens <= 2000:
             raise ValueError("model max_tokens must be between 64 and 2000")
         symbols = {item.strip().upper() for item in self.allowed_symbols if item.strip()}
@@ -111,11 +114,13 @@ class OpenAICompatibleGateway:
             timeout_seconds=timeout,
             max_tokens=max_tokens,
             allowed_symbols=tuple(raw_symbols.split(",")),
+            max_snapshot_age_seconds=float(os.getenv("BATH_MODEL_MAX_SNAPSHOT_AGE_SECONDS", "120")),
         )
         return cls(config)
 
     def propose(self, snapshot: MarketSnapshot, *, agent_id: str) -> ModelSignal:
         snapshot.validate()
+        self._validate_snapshot_freshness(snapshot)
         symbol = snapshot.symbol.strip().upper()
         if symbol not in self.allowed_symbols:
             raise ModelGatewayError("symbol is outside the model gateway allowlist")
@@ -173,6 +178,9 @@ class OpenAICompatibleGateway:
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise ModelGatewayError("model provider is unavailable or timed out") from None
 
+        # A slow provider must not turn a once-fresh quote into an actionable signal.
+        self._validate_snapshot_freshness(snapshot)
+
         try:
             envelope = json.loads(raw.decode("utf-8"))
             content = envelope["choices"][0]["message"]["content"]
@@ -200,3 +208,8 @@ class OpenAICompatibleGateway:
         except (ValueError, InvalidOperation, TypeError):
             raise ModelGatewayError("model signal failed validation") from None
         return signal
+
+    def _validate_snapshot_freshness(self, snapshot: MarketSnapshot) -> None:
+        age = ( __import__('datetime').datetime.now(timezone.utc) - snapshot.timestamp.astimezone(timezone.utc) )
+        if age > timedelta(seconds=self.config.max_snapshot_age_seconds):
+            raise ModelGatewayError("market snapshot is stale")
