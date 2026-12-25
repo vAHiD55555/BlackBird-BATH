@@ -5,7 +5,7 @@ database, filesystem, or device-control capability. All returned data is
 untrusted and must pass deterministic policy and independent supervision.
 """
 from dataclasses import dataclass
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import json
 import os
@@ -210,6 +210,6 @@ class OpenAICompatibleGateway:
         return signal
 
     def _validate_snapshot_freshness(self, snapshot: MarketSnapshot) -> None:
-        age = ( __import__('datetime').datetime.now(timezone.utc) - snapshot.timestamp.astimezone(timezone.utc) )
+        age = ( datetime.now(timezone.utc) - snapshot.timestamp.astimezone(timezone.utc) )
         if age > timedelta(seconds=self.config.max_snapshot_age_seconds):
             raise ModelGatewayError("market snapshot is stale")
