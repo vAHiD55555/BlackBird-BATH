@@ -9,22 +9,22 @@ Version 1 remains **paper-only**. Do not add a live broker, live order route, or
 
 - `master` includes PR #1 and PR #5; PR #5 is merged. See [PR #5](https://github.com/vAHiD55555/BlackBird-BATH/pull/5).
 - The model gateway is implemented but remains isolated: it is not wired to the planner, paper broker, CLI, or supervisor. It returns a validated research signal only.
-- Current agent work is isolated on `agent/episode-memory`, proposed by [PR #6](https://github.com/vAHiD55555/BlackBird-BATH/pull/6). PR #6 is open and must not be merged until the latest CI and review findings are verified.
-- PR #6 adds append-only forecast and outcome events, deterministic idempotency keys, context hashes, and integrity checks. It does not add model invocation, strategy learning, broker access, scheduling, or unattended operation.
-- The latest PR #6 review identified follow-up hardening for forecast retry semantics, numeric outcome retry comparison, complete outcome size bounds, event-type validation and baseline consistency. Fixes are being applied; CI must run on the resulting head before merge.
+- Current agent work is isolated on `agent/episode-memory`, proposed by [PR #6](https://github.com/vAHiD55555/BlackBird-BATH/pull/6). PR #6 remains open and unmerged.
+- PR #6 adds append-only forecast and outcome events, deterministic idempotency keys, context hashes, bounded payloads and integrity checks. It does not add model invocation, strategy learning, broker access, scheduling, or unattended operation.
+- Latest PR #6 head at verification: `5f0865529ca0e7c5e4488ca3658094795a1d4ac1`. GitHub Actions run [51700891748](https://github.com/vAHiD55555/BlackBird-BATH/actions/runs/51700891748) passed: **246 tests on Python 3.10 and 246 on Python 3.12**.
+- The latest CodeRabbit check was rate-limited, so it is not a completed review of the current head. Prior findings were addressed in code and tests, but independent review remains pending. Do not merge PR #6 without the user's review.
 - The Android bridge is design-only; no device connection or unattended agent loop exists yet.
-- Detailed historical evidence: [CI_STATUS.md](CI_STATUS.md).
+- Detailed evidence: [CI_STATUS.md](CI_STATUS.md).
 - Economic constraints, capital arithmetic, risk doctrine and model-governance rules: [ECONOMIC_REALITY.md](ECONOMIC_REALITY.md).
 
 ## Next work, in priority order
 
 ### P0 — Preserve trustworthy data and recoverability
 0. Keep trading classified as research until a positive, robust net edge is demonstrated; do not treat it as near-term household income. Follow [ECONOMIC_REALITY.md](ECONOMIC_REALITY.md).
-1. Verify the newest CI run after the legacy history-store migration.
-2. Add a regression test for source-event outbox recovery under an interrupted broker process and verify supervisor idempotency end-to-end.
-3. Validate schema migration against a real pre-upgrade SQLite file and verify that old datasets remain readable without weakening hash checks.
-4. Add historical source-file SHA-256, download metadata and provider identity to dataset provenance.
-5. Add incremental import/reconciliation without overwriting existing immutable dataset versions.
+1. Add a regression test for source-event outbox recovery under an interrupted broker process and verify supervisor idempotency end-to-end.
+2. Validate schema migration against a real pre-upgrade SQLite file and verify that old datasets remain readable without weakening hash checks.
+3. Add historical source-file SHA-256, download metadata and provider identity to dataset provenance.
+4. Add incremental import/reconciliation without overwriting existing immutable dataset versions.
 
 ### P1 — Complete realistic Forex accounting and execution
 1. Add account-currency conversion to the independent supervisor preflight; until then keep its USD-only restriction.
@@ -44,7 +44,7 @@ Version 1 remains **paper-only**. Do not add a live broker, live order route, or
 
 ### P3 — Autonomous paper operations
 1. Build a model gateway with strict timeouts, schema validation and provider-independent adapters. (Implemented in merged PR #5; remains isolated from broker/supervisor.)
-2. Add immutable, outcome-linked episode memory with process-safe idempotent writes and tests. (Current PR #6.)
+2. Add immutable, outcome-linked episode memory with process-safe idempotent writes and tests. (Implemented in PR #6; awaiting user review and merge.)
 3. Add Trader, Quant Researcher, Supervisor and Recovery roles with least privilege.
 4. Keep the independent supervisor as the sole authority that signs paper approvals; models cannot self-approve.
 5. Schedule health checks, mark-to-market, stop monitoring and supervisor-sync with restart-safe idempotency.
