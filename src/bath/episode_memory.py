@@ -1,7 +1,6 @@
 """Append-only, outcome-linked memory for agent research episodes."""
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
-import hashlib
 import json
 import re
 from typing import Any
@@ -114,7 +113,7 @@ class EpisodeMemory:
             raise EpisodeMemoryError("net_pnl_after_costs must be finite")
         timestamp = _aware_timestamp(observed_at, "observed_at")
         metrics_json = _bounded_object(
-            metrics or {}, field="metrics", limit=_MAX_METRICS_BYTES
+            {} if metrics is None else metrics, field="metrics", limit=_MAX_METRICS_BYTES
         )
 
         if not self.ledger.verify_integrity():
@@ -147,6 +146,22 @@ class EpisodeMemory:
                 idempotency_key=f"episode:{episode_id}:outcome",
             )
         except (RuntimeError, ValueError) as exc:
+            # Concurrent retries may race with different default timestamps.
+            # Accept only an already-recorded semantically identical outcome.
+            if not self.ledger.verify_integrity():
+                raise EpisodeMemoryError("event ledger integrity failure") from exc
+            existing = [
+                event for event in self.ledger.read_all()
+                if event["event_type"] == self.OUTCOME_EVENT
+                and event["payload"].get("episode_id") == episode_id
+            ]
+            if len(existing) == 1:
+                prior = existing[0]["payload"]
+                same_result = all(prior.get(key) == payload.get(key) for key in (
+                    "forecast_event_id", "net_pnl_after_costs", "result", "metrics"
+                ))
+                if same_result:
+                    return existing[0]["event_id"]
             raise EpisodeMemoryError(str(exc)) from exc
 
     def episodes(self) -> list[dict[str, Any]]:
