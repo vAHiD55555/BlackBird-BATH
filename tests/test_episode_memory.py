@@ -178,3 +178,62 @@ def test_future_dated_outcome_is_rejected(tmp_path):
             observed_at=datetime.now(timezone.utc) + timedelta(days=1),
         )
     assert len(ledger.read_all()) == 1
+
+
+
+def test_forecast_without_explicit_timestamp_is_retry_safe(tmp_path):
+    store, ledger = memory(tmp_path)
+    kwargs = dict(
+        episode_id="ep-default-time",
+        agent_id="researcher",
+        symbol="EURUSD",
+        context_hash=HASH,
+        forecast={"side": "BUY"},
+    )
+    first = store.record_forecast(**kwargs)
+    second = store.record_forecast(**kwargs)
+    assert first == second
+    assert len(ledger.read_all()) == 1
+
+
+def test_outcome_retry_compares_decimal_value_but_preserves_json_types(tmp_path):
+    store, ledger = memory(tmp_path)
+    forecast(store)
+    first = store.record_outcome(
+        episode_id="ep-001",
+        net_pnl_after_costs="1.0",
+        metrics={"flag": True},
+    )
+    # Numerically equivalent PnL is a safe retry even with different formatting.
+    second = store.record_outcome(
+        episode_id="ep-001",
+        net_pnl_after_costs="1.00",
+        metrics={"flag": True},
+    )
+    assert first == second
+    # JSON true and JSON 1 must not be treated as identical metrics.
+    with pytest.raises(EpisodeMemoryError):
+        store.record_outcome(
+            episode_id="ep-001",
+            net_pnl_after_costs="1.00",
+            metrics={"flag": 1},
+        )
+    assert len(ledger.read_all()) == 2
+
+
+def test_append_once_rejects_colon_in_event_type(tmp_path):
+    ledger = EventLedger(str(tmp_path / "events.sqlite3"))
+    with pytest.raises(ValueError, match="cannot contain"):
+        ledger.append_once("agent:forecast", {"x": 1}, idempotency_key="k")
+    assert ledger.read_all() == []
+
+
+def test_outcome_record_has_a_total_size_bound(tmp_path):
+    store, ledger = memory(tmp_path)
+    forecast(store)
+    with pytest.raises(EpisodeMemoryError, match="complete outcome record"):
+        store.record_outcome(
+            episode_id="ep-001",
+            net_pnl_after_costs="1" * 25000,
+        )
+    assert len(ledger.read_all()) == 1
