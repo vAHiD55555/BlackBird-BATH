@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from bath.episode_memory import EpisodeMemory, EpisodeMemoryError
+from bath.episode_memory import EpisodeMemory, EpisodeMemoryError, context_digest
 from bath.ledger import EventLedger
 
 
@@ -156,3 +156,12 @@ def test_concurrent_forecast_retries_create_one_event(tmp_path):
     assert len(set(ids)) == 1
     assert len(ledger.read_all()) == 1
     assert ledger.verify_integrity()
+
+
+
+def test_context_digest_is_canonical_and_rejects_nonfinite_values():
+    assert context_digest({"bid": 1.1, "ask": 1.2}) == context_digest(
+        {"ask": 1.2, "bid": 1.1}
+    )
+    with pytest.raises(EpisodeMemoryError, match="finite JSON"):
+        context_digest({"indicator": float("nan")})
