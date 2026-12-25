@@ -1,6 +1,6 @@
 import json
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -132,3 +132,26 @@ def test_gateway_rejects_symbols_outside_allowlist_before_network_call():
         server.shutdown()
         thread.join(timeout=2)
         server.server_close()
+
+
+
+def test_gateway_rejects_stale_snapshot_before_provider_call():
+    stale = MarketSnapshot(
+        "EURUSD", 1.1000, 1.1002,
+        datetime.now(timezone.utc) - timedelta(minutes=10),
+        "unit-test",
+    )
+    gateway_instance = gateway("http://127.0.0.1:1")
+    with pytest.raises(ModelGatewayError, match="stale"):
+        gateway_instance.propose(stale, agent_id="researcher")
+
+
+def test_gateway_rejects_invalid_snapshot_age_limit():
+    config = ModelGatewayConfig(
+        base_url="http://127.0.0.1:8000",
+        api_key="test",
+        model="test-model",
+        max_snapshot_age_seconds=0,
+    )
+    with pytest.raises(ValueError, match="snapshot age"):
+        OpenAICompatibleGateway(config)
