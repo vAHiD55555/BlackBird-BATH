@@ -7,11 +7,11 @@ Version 1 remains **paper-only**. Do not add a live broker, live order route, or
 
 ## Current verified baseline
 
-- `master` includes PR #1 (merged 2026-12-24): [Phase 0 + Phase 1A](https://github.com/vAHiD55555/BlackBird-BATH/pull/1).
-- Current agent work is isolated on `agent/mobile-control-gateway`, proposed by [PR #5](https://github.com/vAHiD55555/BlackBird-BATH/pull/5); it remains a draft and is not merged.
-- PR #5 head at initial verification: `9d6e2c979b9b71e00d864344ba8037680729ba4f`. GitHub Actions run `51693822390` completed successfully: **231 tests passed on Python 3.10 and 231 on Python 3.12**.
-- Follow-up work is being added to PR #5 for stale-snapshot rejection and test coverage; rerun CI on the latest head before treating those changes as verified.
-- The model gateway remains isolated: it is not wired to the planner, paper broker, CLI, or supervisor. It only returns a validated research signal.
+- `master` includes PR #1 and PR #5; PR #5 is merged. See [PR #5](https://github.com/vAHiD55555/BlackBird-BATH/pull/5).
+- The model gateway is implemented but remains isolated: it is not wired to the planner, paper broker, CLI, or supervisor. It returns a validated research signal only.
+- Current agent work is isolated on `agent/episode-memory`, proposed by [PR #6](https://github.com/vAHiD55555/BlackBird-BATH/pull/6). PR #6 is open and must not be merged until the latest CI and review findings are verified.
+- PR #6 adds append-only forecast and outcome events, deterministic idempotency keys, context hashes, and integrity checks. It does not add model invocation, strategy learning, broker access, scheduling, or unattended operation.
+- The latest PR #6 review identified follow-up hardening for forecast retry semantics, numeric outcome retry comparison, complete outcome size bounds, event-type validation and baseline consistency. Fixes are being applied; CI must run on the resulting head before merge.
 - The Android bridge is design-only; no device connection or unattended agent loop exists yet.
 - Detailed historical evidence: [CI_STATUS.md](CI_STATUS.md).
 - Economic constraints, capital arithmetic, risk doctrine and model-governance rules: [ECONOMIC_REALITY.md](ECONOMIC_REALITY.md).
