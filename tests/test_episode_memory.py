@@ -42,7 +42,7 @@ def test_forecast_is_recorded_before_outcome_and_reconstructed(tmp_path):
         episode_id="ep-001",
         net_pnl_after_costs="12.50",
         metrics={"fees": "1.20", "bars_held": 4},
-        observed_at=NOW + timedelta(minutes=5),
+        observed_at=datetime.now(timezone.utc),
     )
     episode = store.episodes()[0]
     assert episode["outcome"]["event_id"] == outcome_id
@@ -87,13 +87,13 @@ def test_outcome_retry_is_idempotent_and_conflict_is_rejected(tmp_path):
         episode_id="ep-001",
         net_pnl_after_costs="-2.25",
         metrics={"fees": "0.25"},
-        observed_at=NOW + timedelta(minutes=1),
+        observed_at=datetime.now(timezone.utc),
     )
     second = store.record_outcome(
         episode_id="ep-001",
         net_pnl_after_costs="-2.25",
         metrics={"fees": "0.25"},
-        observed_at=NOW + timedelta(minutes=2),
+        observed_at=datetime.now(timezone.utc),
     )
     assert first == second
     assert len(ledger.read_all()) == 2
@@ -103,7 +103,7 @@ def test_outcome_retry_is_idempotent_and_conflict_is_rejected(tmp_path):
             episode_id="ep-001",
             net_pnl_after_costs="9.00",
             metrics={"fees": "0.25"},
-            observed_at=NOW + timedelta(minutes=3),
+            observed_at=datetime.now(timezone.utc),
         )
 
 
