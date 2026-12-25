@@ -1,5 +1,6 @@
 """Append-only, outcome-linked memory for agent research episodes."""
 from datetime import datetime, timezone
+import hashlib
 from decimal import Decimal, InvalidOperation
 import json
 import re
@@ -39,6 +40,12 @@ def _bounded_object(value: dict[str, Any], *, field: str, limit: int) -> str:
     if len(encoded.encode("utf-8")) > limit:
         raise EpisodeMemoryError(f"{field} exceeds the size limit")
     return encoded
+
+
+def context_digest(context: dict[str, Any]) -> str:
+    """Return a stable SHA-256 digest for a bounded, JSON-safe research context."""
+    encoded = _bounded_object(context, field="context", limit=32 * 1024)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
 class EpisodeMemory:
