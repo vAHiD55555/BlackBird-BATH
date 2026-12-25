@@ -11,6 +11,7 @@ from .ledger import EventLedger
 
 _MAX_FORECAST_BYTES = 8 * 1024
 _MAX_METRICS_BYTES = 8 * 1024
+_MAX_OUTCOME_RECORD_BYTES = 20 * 1024
 _EPISODE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _SYMBOL = re.compile(r"^[A-Z]{6,12}$")
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
@@ -95,12 +96,41 @@ class EpisodeMemory:
             "forecast": json.loads(forecast_json),
             "created_at": timestamp.isoformat(),
         }
+        # A caller that omits created_at may safely retry, including after a
+        # concurrent writer won the race. Explicit timestamps remain exact.
+        if created_at is None:
+            if not self.ledger.verify_integrity():
+                raise EpisodeMemoryError("event ledger integrity failure")
+            existing = [
+                event for event in self.ledger.read_all()
+                if event["event_type"] == self.FORECAST_EVENT
+                and event["payload"].get("episode_id") == episode_id
+            ]
+            if existing:
+                prior = existing[0]
+                stable_keys = ("episode_id", "agent_id", "symbol", "context_hash", "forecast")
+                if len(existing) == 1 and all(
+                    prior["payload"].get(key) == payload.get(key) for key in stable_keys
+                ):
+                    return prior["event_id"]
+                raise EpisodeMemoryError("episode forecast already exists with different content")
         try:
             return self.ledger.append_once(
                 self.FORECAST_EVENT, payload,
                 idempotency_key=f"episode:{episode_id}:forecast",
             )
         except (RuntimeError, ValueError) as exc:
+            if created_at is None and self.ledger.verify_integrity():
+                existing = [
+                    event for event in self.ledger.read_all()
+                    if event["event_type"] == self.FORECAST_EVENT
+                    and event["payload"].get("episode_id") == episode_id
+                ]
+                if len(existing) == 1:
+                    prior = existing[0]
+                    stable_keys = ("episode_id", "agent_id", "symbol", "context_hash", "forecast")
+                    if all(prior["payload"].get(key) == payload.get(key) for key in stable_keys):
+                        return prior["event_id"]
             raise EpisodeMemoryError(str(exc)) from exc
 
     def record_outcome(
@@ -149,6 +179,9 @@ class EpisodeMemory:
             "metrics": json.loads(metrics_json),
             "observed_at": timestamp.isoformat(),
         }
+        if len(json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=False, allow_nan=False).encode("utf-8")) > _MAX_OUTCOME_RECORD_BYTES:
+            raise EpisodeMemoryError("complete outcome record exceeds the size limit")
         try:
             return self.ledger.append_once(
                 self.OUTCOME_EVENT, payload,
@@ -166,9 +199,18 @@ class EpisodeMemory:
             ]
             if len(existing) == 1:
                 prior = existing[0]["payload"]
-                same_result = all(prior.get(key) == payload.get(key) for key in (
-                    "forecast_event_id", "net_pnl_after_costs", "result", "metrics"
-                ))
+                try:
+                    prior_metrics_json = _bounded_object(
+                        prior.get("metrics"), field="metrics", limit=_MAX_METRICS_BYTES
+                    )
+                except EpisodeMemoryError:
+                    prior_metrics_json = None
+                same_result = (
+                    prior.get("forecast_event_id") == payload["forecast_event_id"]
+                    and Decimal(str(prior.get("net_pnl_after_costs"))) == pnl
+                    and prior.get("result") == result
+                    and prior_metrics_json == metrics_json
+                )
                 if same_result:
                     return existing[0]["event_id"]
             raise EpisodeMemoryError(str(exc)) from exc
