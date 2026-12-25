@@ -5,7 +5,7 @@ database, filesystem, or device-control capability. All returned data is
 untrusted and must pass deterministic policy and independent supervision.
 """
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import timezone
 from decimal import Decimal, InvalidOperation
 import json
 import os
@@ -22,6 +22,13 @@ MAX_RATIONALE_CHARS = 1000
 
 class ModelGatewayError(RuntimeError):
     """A safe, non-secret-bearing model gateway failure."""
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Do not forward provider credentials to redirect targets."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 @dataclass(frozen=True)
@@ -86,6 +93,7 @@ class OpenAICompatibleGateway:
         self.allowed_symbols = {
             item.strip().upper() for item in config.allowed_symbols if item.strip()
         }
+        self._opener = urllib.request.build_opener(_NoRedirectHandler())
 
     @classmethod
     def from_env(cls) -> "OpenAICompatibleGateway":
@@ -154,7 +162,7 @@ class OpenAICompatibleGateway:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.config.timeout_seconds) as response:
+            with self._opener.open(request, timeout=self.config.timeout_seconds) as response:
                 raw = response.read(MAX_RESPONSE_BYTES + 1)
                 if len(raw) > MAX_RESPONSE_BYTES:
                     raise ModelGatewayError("model response exceeded size limit")
