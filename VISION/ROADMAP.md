@@ -8,9 +8,9 @@ Version 1 remains **paper-only**. Do not add a live broker, live order route, or
 ## Current verified baseline
 
 - `master` includes PR #1 (merged 2026-12-24): [Phase 0 + Phase 1A](https://github.com/vAHiD55555/BlackBird-BATH/pull/1).
-- Current agent work is isolated on `agent/mobile-control-gateway`, proposed by [PR #5](https://github.com/vAHiD55555/BlackBird-BATH/pull/5); it remains a draft and is not merged.
+- Current agent work is isolated on `agent/mobile-control-gateway`, proposed by [PR #5](https://github.com/vAHiD55555/BlackBird-BATH/pull/5); it is open for review and not merged.
 - PR #5 head at initial verification: `9d6e2c979b9b71e00d864344ba8037680729ba4f`. GitHub Actions run `51693822390` completed successfully: **231 tests passed on Python 3.10 and 231 on Python 3.12**.
-- Follow-up work is being added to PR #5 for stale-snapshot rejection and test coverage; rerun CI on the latest head before treating those changes as verified.
+- Follow-up work adds configurable stale-snapshot rejection before and after model requests. CI must pass on the latest head before this follow-up is considered verified.
 - The model gateway remains isolated: it is not wired to the planner, paper broker, CLI, or supervisor. It only returns a validated research signal.
 - The Android bridge is design-only; no device connection or unattended agent loop exists yet.
 - Detailed historical evidence: [CI_STATUS.md](CI_STATUS.md).
