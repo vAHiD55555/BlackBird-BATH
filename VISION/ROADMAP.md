@@ -43,12 +43,13 @@ Version 1 remains **paper-only**. Do not add a live broker, live order route, or
 6. No profitability claim without a sufficiently large, independently reproducible out-of-sample sample.
 
 ### P3 — Autonomous paper operations
-1. Build a model gateway with strict timeouts, schema validation and provider-independent adapters.
-2. Add Trader, Quant Researcher, Supervisor and Recovery roles with least privilege.
-3. Keep the independent supervisor as the sole authority that signs paper approvals; models cannot self-approve.
-4. Schedule health checks, mark-to-market, stop monitoring and supervisor-sync with restart-safe idempotency.
-5. Add an audit-first dashboard and human pause/disable controls.
-6. Run a long-duration paper soak before considering any unattended paper mode.
+1. Build a model gateway with strict timeouts, schema validation and provider-independent adapters. (Implemented in merged PR #5; remains isolated from broker/supervisor.)
+2. Add immutable, outcome-linked episode memory with process-safe idempotent writes and tests. (Current PR #6.)
+3. Add Trader, Quant Researcher, Supervisor and Recovery roles with least privilege.
+4. Keep the independent supervisor as the sole authority that signs paper approvals; models cannot self-approve.
+5. Schedule health checks, mark-to-market, stop monitoring and supervisor-sync with restart-safe idempotency.
+6. Add an audit-first dashboard and human pause/disable controls.
+7. Run a long-duration paper soak before considering any unattended paper mode.
 
 ## Release gates
 A phase is not complete because code exists. It is complete only when:
