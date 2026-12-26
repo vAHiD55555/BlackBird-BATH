@@ -59,3 +59,26 @@ A phase is not complete because code exists. It is complete only when:
 - The VISION status document is updated with evidence and residual risks.
 
 Never merge to `master`, deploy unattended, or relax a fail-closed rule solely to make a demo work. No live trading in v1.
+
+
+## Approved architecture direction — 2026-12-26
+
+The governing vision is now documented in [BLACKBIRD_TRADING_HARNESS.md](BLACKBIRD_TRADING_HARNESS.md).
+
+- BlackBird is the **Trading Harness**, not a strategy brain or a collection of arbitrary trading restrictions.
+- The versioned **Market Framework** defines common, instrument-aware standards. Every applicable required standard must be passed before a proposal is eligible for paper execution; non-applicable checks require an explicit reason.
+- A single transparent **Constitution** defines system invariants: capital/account integrity, trustworthy evidence, independent authorization, auditability, fail-safe behavior, recoverability, operator control and the paper-only boundary.
+- AI traders remain free to research, invent, combine and evaluate strategies. They cannot bypass framework checks, alter the Constitution or authorize their own execution.
+- BlackBird coordinates validation, authorization, paper execution, audit and recovery. BATH supplies the paper broker, ledger and operational services. AngryBird/Technique Bank supports evidence-based learning.
+- The persistent operating target is a **server**. Provider and region are not selected. Do not activate a timed trial or provision paid hosting until the deployment package, configuration templates, runbook, security review and basic tests are complete.
+
+### Immediate implementation priorities
+
+1. Specify the Market Framework interface, versioned profiles and standard-result schema.
+2. Consolidate governance into the single Constitution; remove duplicate or arbitrary restrictions only after verifying that no constitutional safeguard is weakened.
+3. Connect the minimal paper runner to market data, AI proposals, framework validation, independent authorization and Paper Broker.
+4. Add restart-safe scheduling, monitoring, recovery, operator pause/stop and complete decision reporting.
+5. Prepare and review the server deployment package before choosing a provider or activating hosting.
+6. Integrate Gemini and AngryBird after the minimal paper execution loop is operational; neither is a prerequisite for the first paper run.
+
+This direction does not claim that unattended operations are ready today. Existing code and controls must be reconciled against this vision and verified in the target server runtime. Paper-only remains absolute.
