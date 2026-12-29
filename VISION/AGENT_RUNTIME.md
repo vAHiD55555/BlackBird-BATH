@@ -65,32 +65,41 @@ Any missing/stale/contradictory input, provider timeout, schema error, superviso
 
 ## Delivery phases
 
-### A. Gateway hardening (current PR #5)
+### A. Gateway hardening (merged PR #5)
+
+Implemented and CI-verified on Python 3.10/3.12: provider-neutral adapter, strict schema/transport bounds and stale-snapshot rejection. The gateway remains isolated from the planner, supervisor and broker.
 - Provider-neutral OpenAI-compatible adapter.
 - Strict structured output, HTTPS remote transport, response bounds and timeouts.
 - Freshness validation both before and after the provider request.
 - Fake-provider tests; no provider credential required in CI.
 - Remains isolated until its output is consumed by a typed proposal pipeline.
 
-### B. Research pipeline
+### B. Durable episode memory (current PR #6)
+- Append-only forecast records are stored before outcomes become known.
+- Outcomes are separate immutable events linked to the forecast event ID.
+- Stable idempotency keys prevent duplicate records across retries/processes; key reuse with changed content fails closed.
+- Context hash, bounded JSON payloads, timestamps and net PnL after costs are validated.
+- Memory reads verify the ledger chain and reject orphan/duplicate episode records.
+
+### C. Research pipeline
 - Typed research context with closed-bar-only features and provenance.
 - Role prompts and independent critic outputs.
 - Persist forecast before outcome; no access to future bars.
 - Model failure and abstention must never block deterministic safety controls.
 
-### C. Proposal-to-supervisor integration
+### D. Proposal-to-supervisor integration
 - Deterministic planner computes quantity from policy; model cannot supply it.
 - Reuse existing supervisor signer/verifier and proposal fingerprint/nonce flow.
 - Supervisor alone approves; broker accepts only a valid, unexpired paper approval.
 - End-to-end replay, duplicate, stale-data, concurrent-request and crash-recovery tests.
 
-### D. Durable agent memory and scheduler
+### E. Durable agent memory and scheduler
 - SQLite event ledger remains canonical.
 - Optional PostgreSQL for non-canonical shared memory after credential rotation, TLS and restricted database role.
 - Scheduled jobs use leases, idempotency keys, bounded retries and heartbeat.
 - No hidden always-on loop until restart, outage and recovery behavior are tested.
 
-### E. Mobile control and deployment
+### F. Mobile control and deployment
 - Mobile bridge initially read-only: status, reports, pause and safe restart.
 - Any external side effect requires explicit user confirmation.
 - Container images support AMD64 and ARM64; deployment bundle includes health checks, backup/restore and secret-free examples.

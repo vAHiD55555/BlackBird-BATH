@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 GENESIS_HASH = "0" * 64
 
@@ -127,6 +127,53 @@ class EventLedger:
             con.execute("BEGIN IMMEDIATE")
             if not self._verify_connection(con):
                 raise RuntimeError("event ledger integrity failure; append blocked")
+            last = con.execute(
+                "SELECT sequence,event_hash FROM events ORDER BY sequence DESC LIMIT 1"
+            ).fetchone()
+            sequence = (last[0] + 1) if last else 1
+            previous = last[1] if last else GENESIS_HASH
+            digest = _event_hash(sequence, event_id, now, event_type, body, previous)
+            con.execute(
+                "INSERT INTO events(sequence,event_id,occurred_at,event_type,payload_json,prev_hash,event_hash) "
+                "VALUES(?,?,?,?,?,?,?)",
+                (sequence, event_id, now, event_type, body, previous, digest),
+            )
+        return event_id
+
+    def append_once(self, event_type: str, payload: dict[str, Any], *,
+                    idempotency_key: str) -> str:
+        """Append one immutable event for a stable caller-supplied key.
+
+        Repeating the same key and payload returns the original event ID. Reusing
+        a key with different content fails closed. The deterministic UUID plus
+        SQLite's immediate transaction makes this safe across processes.
+        """
+        if not isinstance(event_type, str) or not event_type.strip():
+            raise ValueError("event_type is required")
+        if ":" in event_type:
+            raise ValueError("event_type cannot contain ':'")
+        if not isinstance(idempotency_key, str) or not idempotency_key.strip():
+            raise ValueError("idempotency_key is required")
+        if not isinstance(payload, dict):
+            raise ValueError("payload must be a dictionary")
+        body = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        )
+        event_id = str(uuid5(NAMESPACE_URL, f"bath-ledger:{event_type}:{idempotency_key}"))
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            if not self._verify_connection(con):
+                raise RuntimeError("event ledger integrity failure; append blocked")
+            existing = con.execute(
+                "SELECT event_type,payload_json FROM events WHERE event_id=?",
+                (event_id,),
+            ).fetchone()
+            if existing is not None:
+                if existing != (event_type, body):
+                    raise ValueError("idempotency key was already used with different event content")
+                return event_id
             last = con.execute(
                 "SELECT sequence,event_hash FROM events ORDER BY sequence DESC LIMIT 1"
             ).fetchone()
